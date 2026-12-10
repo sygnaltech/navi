@@ -1,0 +1,34 @@
+---
+/**
+ * `/explore2` — the WebGL (three.js) version of the map, for comparison with
+ * the tile-based `/explore`. Same data, same pins, same shell; the terrain is
+ * rendered live from elevation and land-cover data instead of baked images.
+ *
+ * Not in the nav or sitemap: reachable by URL only.
+ */
+import Shell from '../layouts/Shell.astro';
+import MapTerrain from '../components/map/MapTerrain.astro';
+import {headFor, pages} from '../lib/ported';
+import {getShell} from '../lib/cms';
+import {MAP_SOURCE, mapPageBody} from '../lib/map/page-body';
+
+export const prerender = false;
+
+const page = pages[MAP_SOURCE];
+const shell = await getShell();
+---
+
+<Shell
+  lang={page.lang}
+  wfPage={page.wfPage}
+  bodyAttrs={page.bodyAttrs}
+  title="New Zealand in 3D | Navi Tours"
+  description="A live 3D map of New Zealand, rendered from real elevation data: the Great Walks, the Southern Alps, and the real Middle-earth."
+  ogTitle="New Zealand in 3D"
+  ogDescription="The Great Walks, the Southern Alps and the real Middle-earth, as live true-to-scale terrain."
+  head={headFor(MAP_SOURCE)}
+  body={mapPageBody()}
+  shell={shell}
+>
+  <MapTerrain areas={shell.areas} />
+</Shell>

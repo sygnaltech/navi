@@ -1,0 +1,226 @@
+---
+/**
+ * The WebGL version of the map (/explore2): New Zealand as live 3D terrain,
+ * drawn entirely in a shader from elevation and land-cover data — no map
+ * images. Interactivity is in terrain3d.ts, the shading in terrain-shaders.ts,
+ * the shared look in MapChrome.astro.
+ */
+import MapChrome from './MapChrome.astro';
+import type {AreaLink} from '../../lib/cms';
+import {payloadJson} from '../../lib/map/places';
+
+interface Props {
+  areas: AreaLink[];
+}
+
+const payload = payloadJson(Astro.props.areas);
+---
+
+<MapChrome />
+
+<section class="nzx x3" data-theme="nz" data-terrain aria-label="3D map of New Zealand">
+  <script type="application/json" data-explorer-data set:html={payload} />
+
+  <header class="nzx-head">
+    <div class="nzx-head__titles">
+      <p class="nzx-eyebrow">
+        <span data-for="nz">Live 3D map</span><span data-for="me">A map of the Third Age, raised in relief</span>
+      </p>
+      <h1 class="nzx-title">
+        <span data-for="nz">New Zealand in 3D</span><span data-for="me">Middle-earth in relief</span>
+      </h1>
+      <p class="nzx-lede">
+        <span data-for="nz">Every ridge, valley and lake rendered live from real elevation data, true to scale. Drag to move, right-drag to turn and tilt, and change the light.</span>
+        <span data-for="me">The same true-to-scale land, inked as an old map and raised into the hills where the Shire, Rohan and Mordor were filmed.</span>
+      </p>
+    </div>
+
+    <div class="nzx-tabs" role="tablist" aria-label="Map view">
+      <button type="button" class="nzx-tab" role="tab" data-theme-tab="nz" aria-selected="true" aria-controls="x3-stage">
+        <span class="nzx-tab__thumb nzx-tab__thumb--nz" aria-hidden="true"></span>
+        <span class="nzx-tab__text">
+          <span class="nzx-tab__name">New Zealand</span>
+          <span class="nzx-tab__sub">Hiking &amp; the great outdoors</span>
+        </span>
+      </button>
+      <button type="button" class="nzx-tab" role="tab" data-theme-tab="me" aria-selected="false" aria-controls="x3-stage" tabindex="-1">
+        <span class="nzx-tab__thumb nzx-tab__thumb--me" aria-hidden="true"></span>
+        <span class="nzx-tab__text">
+          <span class="nzx-tab__name">Middle-earth</span>
+          <span class="nzx-tab__sub">The Lord of the Rings</span>
+        </span>
+      </button>
+    </div>
+  </header>
+
+  <div class="nzx-stage x3-stage" id="x3-stage" role="tabpanel">
+    <div class="nzx-map x3-map" data-map>
+      <div class="x3-pins" data-pins></div>
+    </div>
+
+    <div class="x3-loading" data-loading>
+      <span class="x3-loading__spin" aria-hidden="true"></span>
+      <span>Raising the mountains…</span>
+    </div>
+
+    <div class="nzx-wheel-hint" data-wheel-hint aria-hidden="true">
+      <span class="nzx-wheel-hint__in">Hold <kbd data-key>Ctrl</kbd> and scroll to zoom the map</span>
+    </div>
+
+    <div class="nzx-chips" data-chips aria-label="Show on map"></div>
+
+    <div class="nzx-controls">
+      <div class="nzx-zoom" role="group" aria-label="View">
+        <button type="button" data-zoom-in aria-label="Zoom in">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+        </button>
+        <button type="button" data-zoom-out aria-label="Zoom out">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+        </button>
+        <button type="button" data-zoom-home aria-label="Show all of New Zealand">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <button type="button" data-tilt aria-pressed="true" aria-label="Switch between 3D and top-down">
+          <span class="x3-tilt">3D</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="x3-panel" role="group" aria-label="Light and relief">
+      <label class="x3-slider">
+        <span class="x3-slider__name">Relief</span>
+        <input type="range" min="1" max="6" step="0.1" value="2.5" data-exag />
+        <output class="x3-slider__out" data-exag-out></output>
+      </label>
+      <label class="x3-slider">
+        <span class="x3-slider__name">Sun</span>
+        <input type="range" min="0" max="1" step="0.005" value="0.78" data-sun />
+        <span class="x3-slider__out x3-slider__out--icons" aria-hidden="true">☀</span>
+      </label>
+    </div>
+
+    <div class="nzx-scale" aria-hidden="true">
+      <span class="nzx-scale__bar" data-scale-bar></span>
+      <span class="nzx-scale__text" data-scale-text></span>
+    </div>
+
+    <svg class="nzx-compass x3-compass" viewBox="0 0 100 100" data-compass role="button" aria-label="Turn north up">
+      <circle class="nzx-compass__ring" cx="50" cy="50" r="34" />
+      <circle class="nzx-compass__ring nzx-compass__ring--inner" cx="50" cy="50" r="27" />
+      <path class="nzx-compass__ord" d="M50 50 L62 38 L54 50 L62 62 Z M50 50 L38 62 L46 50 L38 38 Z" />
+      <path class="nzx-compass__dark" d="M50 6 L57 50 L50 50 Z M50 94 L43 50 L50 50 Z M94 50 L50 57 L50 50 Z M6 50 L50 43 L50 50 Z" />
+      <path class="nzx-compass__light" d="M50 6 L43 50 L50 50 Z M50 94 L57 50 L50 50 Z M94 50 L50 43 L50 50 Z M6 50 L50 57 L50 50 Z" />
+      <text x="50" y="4.5" text-anchor="middle" class="nzx-compass__n">N</text>
+    </svg>
+
+    <div class="nzx-credit">
+      <details>
+        <summary>Map data</summary>
+        <span>Rendered live from data, not imagery. Elevation: AWS Terrain Tiles (SRTM, GMTED, ETOPO1; contains data sourced from the LINZ Data Service, CC BY 4.0). Land cover classified from Landsat Global WELD (USGS/NASA). Lakes: Natural Earth. Projection: NZTM2000.</span>
+      </details>
+    </div>
+  </div>
+</section>
+
+<script>
+  import {mountTerrain} from './terrain3d';
+
+  document.querySelectorAll<HTMLElement>('[data-terrain]').forEach((el) => void mountTerrain(el));
+</script>
+
+<style is:global>
+  .x3-stage { background: linear-gradient(#4f7fbf 0%, #a9c5e2 45%, #b9cfe4 100%); }
+  .nzx[data-theme='me'] .x3-stage { background: radial-gradient(120% 90% at 50% 40%, #3a2614, #1a1009); }
+  .x3-stage::after { display: none; }
+  .x3-map canvas { display: block; touch-action: none; }
+  .x3-pins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .x3-pins > * { position: absolute; left: 0; top: 0; will-change: transform; }
+  .x3-pin { padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; }
+  .x3-label { pointer-events: none; }
+
+  .x3-popup { z-index: 5; pointer-events: auto; }
+  .x3-popup .leaflet-popup-content-wrapper { text-align: left; }
+  .x3-popup .leaflet-popup-tip-container {
+    position: absolute;
+    left: 50%;
+    width: 40px;
+    height: 20px;
+    margin-left: -20px;
+    margin-top: -1px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .x3-popup .leaflet-popup-tip { width: 17px; height: 17px; padding: 1px; margin: -10px auto 0; transform: rotate(45deg); }
+  .x3-popup .leaflet-popup-close-button {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: 20px/24px system-ui, sans-serif;
+    cursor: pointer;
+  }
+
+  .x3-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 800;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    background: rgba(7, 20, 34, 0.75);
+    color: #eef5f7;
+    font: 700 16px var(--font-ui);
+    transition: opacity 0.6s ease, visibility 0.6s;
+  }
+  .x3-loading a { color: var(--accent); }
+  .x3-loading.is-done { opacity: 0; visibility: hidden; }
+  .x3-loading__spin {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, 0.2);
+    border-top-color: var(--accent);
+    animation: x3-spin 0.9s linear infinite;
+  }
+  @keyframes x3-spin { to { transform: rotate(360deg); } }
+
+  .x3-tilt { font: 900 12px var(--font-ui); letter-spacing: 0.04em; }
+  .nzx-zoom [data-tilt][aria-pressed='true'] { background: rgba(127, 127, 127, 0.22); }
+
+  .x3-panel {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    z-index: 500;
+    display: flex;
+    gap: 18px;
+    padding: 10px 18px;
+    transform: translateX(-50%);
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--panel-ink);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  }
+  .x3-slider { display: flex; align-items: center; gap: 10px; margin: 0; font: 800 12px var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+  .nzx[data-theme='me'] .x3-slider { font: 400 16px 'IM Fell English', Georgia, serif; text-transform: none; letter-spacing: 0; }
+  .x3-slider input { width: 130px; accent-color: var(--accent); }
+  .x3-slider__out { min-width: 34px; font-weight: 900; color: var(--panel-muted); text-transform: none; }
+
+  .x3-compass { pointer-events: auto; cursor: pointer; bottom: 80px; transition: transform 0.1s linear; }
+  .x3 .nzx-scale { bottom: 80px; }
+
+  @media (max-width: 760px) {
+    .x3-panel { left: 12px; right: 12px; transform: none; flex-direction: column; gap: 6px; }
+    .x3-slider input { flex: 1; width: auto; }
+    .x3-compass, .nzx[data-theme='me'] .x3-compass { bottom: 120px; }
+    .x3 .nzx-scale { bottom: 120px; }
+  }
+</style>

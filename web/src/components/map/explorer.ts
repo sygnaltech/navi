@@ -12,14 +12,11 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 import {HEIGHT, MAX_NATIVE_ZOOM, RES, WIDTH, toPixel} from '../../lib/map/grid';
-import type {Category, MapLabel, Place, ThemeId} from '../../data/map-places';
+import type {Place, ThemeId} from '../../data/map-places';
+import type {MapPayload} from '../../lib/map/places';
+import {chipsHtml, esc, niceDistance, popupHtml, svg} from './ui';
 
-type Data = {
-  categories: Record<ThemeId, Category[]>;
-  places: Place[];
-  labels: Record<ThemeId, MapLabel[]>;
-  areaNames: Record<string, string>;
-};
+type Data = MapPayload;
 
 const SCALE = 2 ** MAX_NATIVE_ZOOM;
 const MAX_ZOOM = MAX_NATIVE_ZOOM + 2;
@@ -39,27 +36,6 @@ const HOME = L.latLngBounds([
   toLatLng(-45.75, 166.45),
   toLatLng(-47.3, 167.7),
 ]);
-
-const ICONS: Record<Category['icon'], string> = {
-  boot: '<path d="M4.5 1.8h4.2l.9 4.6 3.6 2.2c.8.5 1.3 1.3 1.3 2.2v1.7H2.2V9.3l1.7-1.1z" fill="currentColor"/><path d="M2.2 12.5h12.3v1.7H2.2z" fill="currentColor" opacity=".55"/>',
-  peak: '<path d="M.8 14 6.2 4.2l2.4 4 1.5-2.4L15.2 14z" fill="currentColor"/><path d="m6.2 4.2 1.6 2.7-1.1.6-.9-.9-.9.9-.8-.5z" fill="#fff" opacity=".9"/>',
-  star: '<path d="m8 1.4 1.9 4.2 4.6.5-3.4 3.1 1 4.5L8 11.4l-4.1 2.3 1-4.5L1.5 6.1l4.6-.5z" fill="currentColor"/>',
-  region: '<circle cx="8" cy="8" r="3.4" fill="currentColor"/>',
-  ring: '<circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="2.4"/>',
-  clapper: '<path d="M2 6.4h12v7.2H2z" fill="currentColor"/><path d="m1.7 3.6 11.6-1.9.4 2.6-11.6 1.9z" fill="currentColor" opacity=".75"/>',
-  eye: '<path d="M.9 8S3.8 3.2 8 3.2 15.1 8 15.1 8 12.2 12.8 8 12.8.9 8 .9 8z" fill="currentColor"/><ellipse cx="8" cy="8" rx="1.1" ry="3.2" fill="#1b0f08"/>',
-};
-const svg = (icon: Category['icon']) =>
-  `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${ICONS[icon]}</svg>`;
-
-const esc = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]!);
-
-function niceDistance(maxMetres: number) {
-  const pow = 10 ** Math.floor(Math.log10(maxMetres));
-  for (const m of [5, 2, 1]) if (m * pow <= maxMetres) return m * pow;
-  return pow;
-}
 
 export function mountExplorer(root: HTMLElement) {
   const data: Data = JSON.parse(root.querySelector<HTMLScriptElement>('[data-explorer-data]')!.textContent!);
@@ -82,7 +58,7 @@ export function mountExplorer(root: HTMLElement) {
     zoomSnap: 0.25,
     zoomDelta: 0.5,
     wheelPxPerZoomLevel: 110,
-    maxBounds: CANVAS.pad(0.08),
+    // maxBounds is set in pixels, per zoom — see updateBounds().
     maxBoundsViscosity: 0.85,
     zoomControl: false,
     attributionControl: false,
@@ -111,26 +87,6 @@ export function mountExplorer(root: HTMLElement) {
   const groups = {nz: L.layerGroup(), me: L.layerGroup()} as Record<ThemeId, L.LayerGroup>;
   const labelGroups = {nz: L.layerGroup(), me: L.layerGroup()} as Record<ThemeId, L.LayerGroup>;
 
-  const popupHtml = (p: Place) => {
-    const cat = catOf(p.theme, p.category);
-    const facts = (p.facts ?? []).map((f) => `<li>${esc(f)}</li>`).join('');
-    const area = p.area && data.areaNames[p.area];
-    const link =
-      p.category === 'region'
-        ? `<a class="nzx-pop__link" href="/area/${esc(p.area!)}">Explore the region <span aria-hidden="true">→</span></a>`
-        : area
-          ? `<a class="nzx-pop__link" href="/area/${esc(p.area!)}">Tours in ${esc(area)} <span aria-hidden="true">→</span></a>`
-          : '';
-    return `<article class="nzx-pop" data-cat="${esc(p.category)}">
-      <p class="nzx-pop__cat"><span class="nzx-pop__glyph">${svg(cat.icon)}</span>${esc(cat.label)}</p>
-      <h3 class="nzx-pop__title">${esc(p.name)}</h3>
-      ${p.sub ? `<p class="nzx-pop__sub">${esc(p.sub)}</p>` : ''}
-      ${facts ? `<ul class="nzx-pop__facts">${facts}</ul>` : ''}
-      ${p.blurb ? `<p class="nzx-pop__blurb">${esc(p.blurb)}</p>` : ''}
-      ${link}
-    </article>`;
-  };
-
   for (const p of data.places) {
     const cat = catOf(p.theme, p.category);
     const region = p.category === 'region';
@@ -142,7 +98,7 @@ export function mountExplorer(root: HTMLElement) {
       popupAnchor: [0, region ? -8 : -18],
     });
     const m = L.marker(toLatLng(p.lat, p.lon), {icon, title: p.name, riseOnHover: true, keyboard: true});
-    m.bindPopup(popupHtml(p), {
+    m.bindPopup(popupHtml(p, cat, data.areaNames), {
       className: `nzx-popup nzx-popup--${p.theme}`,
       maxWidth: 300,
       minWidth: 240,
@@ -182,15 +138,7 @@ export function mountExplorer(root: HTMLElement) {
   const visiblePlaces = () => data.places.filter((p) => p.theme === theme && !hidden[theme].has(p.category));
 
   function renderChips() {
-    chips.innerHTML = data.categories[theme]
-      .map((c) => {
-        const n = data.places.filter((p) => p.theme === theme && p.category === c.id).length;
-        if (!n) return '';
-        const on = !hidden[theme].has(c.id);
-        return `<button type="button" class="nzx-chip" data-cat="${c.id}" aria-pressed="${on}">
-          <span class="nzx-chip__dot">${svg(c.icon)}</span>${esc(c.plural)}<span class="nzx-chip__n">${n}</span></button>`;
-      })
-      .join('');
+    chips.innerHTML = chipsHtml(data.categories[theme], data.places.filter((p) => p.theme === theme), hidden[theme]);
   }
 
   function renderList() {
@@ -237,11 +185,17 @@ export function mountExplorer(root: HTMLElement) {
   });
   search.addEventListener('input', renderList);
 
+  /** Width of the drawer when it is open beside the map (not over it as a bottom sheet). */
+  const drawerSide = () =>
+    root.classList.contains('is-drawer-open') && window.matchMedia('(min-width: 761px)').matches ? drawer.offsetWidth : 0;
+
   const focusPlace = (id: string) => {
     const m = markers.get(id);
     if (!m) return;
     const target = Math.max(map.getZoom(), 3.5);
-    map.flyTo(m.getLatLng(), target, {duration: 0.9});
+    // Centre the place in the part of the map the drawer does not cover.
+    const pt = map.project(m.getLatLng(), target).add([drawerSide() / 2, 0]);
+    map.flyTo(map.unproject(pt, target), target, {duration: 0.9});
     map.once('moveend', () => m.openPopup());
     if (window.matchMedia('(max-width: 760px)').matches) setDrawer(false);
   };
@@ -257,12 +211,66 @@ export function mountExplorer(root: HTMLElement) {
 
   // ── drawer ─────────────────────────────────────────────────────────────
   const toggles = root.querySelectorAll<HTMLButtonElement>('[data-drawer-toggle]');
+  let ready = false;
   function setDrawer(open: boolean) {
+    const before = drawerSide();
     root.classList.toggle('is-drawer-open', open);
     drawer.setAttribute('aria-hidden', String(!open));
     drawer.inert = !open;
     toggles.forEach((b) => b.setAttribute('aria-expanded', String(open)));
+    if (!ready) return;
+    // Slide the view with the drawer so what was in the middle stays in the
+    // middle of the part still visible, rather than disappearing under it.
+    const shift = (drawerSide() - before) / 2;
+    updateBounds();
+    if (shift) map.panBy([shift, 0], {duration: 0.45, easeLinearity: 0.4});
   }
+
+  /**
+   * Pan limits, in screen pixels rather than map units: the canvas may be
+   * dragged until a generous margin of it has gone past any edge — more on the
+   * right while the drawer covers that side — at every zoom. A fixed
+   * latitude/longitude padding is far too tight zoomed out and far too loose
+   * zoomed in.
+   */
+  function updateBounds() {
+    const size = map.getSize();
+    const unit = 2 ** map.getZoom(); // CRS.Simple: screen px per map unit
+    const padX = (size.x * 0.45) / unit;
+    const padRight = padX + drawerSide() / unit;
+    const padY = (size.y * 0.4) / unit;
+    map.setMaxBounds(
+      L.latLngBounds(
+        L.latLng(CANVAS.getSouth() - padY, CANVAS.getWest() - padX),
+        L.latLng(CANVAS.getNorth() + padY, CANVAS.getEast() + padRight),
+      ),
+    );
+  }
+
+  // ── wheel: scroll the page, Ctrl/⌘ + wheel zooms the map ───────────────
+  const stage = root.querySelector<HTMLElement>('.nzx-stage')!;
+  const hint = root.querySelector<HTMLElement>('[data-wheel-hint]')!;
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  hint.querySelector('[data-key]')!.textContent = isMac ? '⌘' : 'Ctrl';
+  let hintTimer = 0;
+  stage.addEventListener(
+    'wheel',
+    (e) => {
+      // Trackpad pinch arrives as a wheel event with ctrlKey set, so pinch
+      // zoom keeps working with no key held.
+      if (e.ctrlKey || e.metaKey) {
+        hint.classList.remove('is-visible');
+        return;
+      }
+      if (!mapEl.contains(e.target as Node)) return; // the drawer's list scrolls as normal
+      // Captured on the stage, so it never reaches Leaflet: the page scrolls.
+      e.stopPropagation();
+      hint.classList.add('is-visible');
+      window.clearTimeout(hintTimer);
+      hintTimer = window.setTimeout(() => hint.classList.remove('is-visible'), 1400);
+    },
+    {capture: true, passive: true},
+  );
   toggles.forEach((b) => b.addEventListener('click', () => setDrawer(!root.classList.contains('is-drawer-open'))));
 
   // ── theme ──────────────────────────────────────────────────────────────
@@ -312,14 +320,17 @@ export function mountExplorer(root: HTMLElement) {
     scaleBar.style.width = `${metres / mpp}px`;
     scaleText.textContent = metres >= 1000 ? `${metres / 1000} km` : `${metres} m`;
   }
-  map.on('zoomend', onZoom);
+  map.on('zoomend', () => {
+    onZoom();
+    updateBounds();
+  });
+  map.on('resize', updateBounds);
 
   // ── controls ───────────────────────────────────────────────────────────
   const fitHome = (animate = true) => {
-    const open = root.classList.contains('is-drawer-open') && window.matchMedia('(min-width: 761px)').matches;
     map.fitBounds(HOME, {
       paddingTopLeft: L.point(24, 76),
-      paddingBottomRight: L.point(open ? drawer.offsetWidth + 24 : 24, 40),
+      paddingBottomRight: L.point(drawerSide() + 24, 40),
       animate,
     });
   };
@@ -349,8 +360,10 @@ export function mountExplorer(root: HTMLElement) {
   setDrawer(window.matchMedia('(min-width: 1100px)').matches);
   setTheme(theme, {initial: true});
   fitHome(false);
-  map.setMinZoom(Math.max(0, map.getBoundsZoom(CANVAS, false) - 0.25));
+  map.setMinZoom(Math.max(0, map.getBoundsZoom(CANVAS, false) - 0.5));
   onZoom();
+  updateBounds();
+  ready = true;
   // The other theme's tiles warm up in the background once the first has painted.
   tiles[theme].once('load', () => window.setTimeout(() => ensureTiles(theme === 'nz' ? 'me' : 'nz'), 600));
   window.addEventListener('hashchange', () => {

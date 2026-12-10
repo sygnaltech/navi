@@ -1,0 +1,862 @@
+---
+/**
+ * The shared look of both map pages (/explore and /explore2): fonts, the
+ * header and tabs, chips, controls, drawer, pins, popups, labels and the
+ * regions list, for both themes. Renders no markup of its own.
+ *
+ * Popups are styled through Leaflet's class names (`.leaflet-popup-*`); the
+ * WebGL map builds the same structure by hand so one set of rules serves both.
+ */
+---
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Mulish:wght@400;600;700;800;900&display=swap"
+/>
+
+<style is:global>
+  /* ── tokens ─────────────────────────────────────────────────────────── */
+  .nzx {
+    --font-ui: 'Mulish', 'Open Sans', system-ui, sans-serif;
+    --font-display: 'Mulish', 'Open Sans', system-ui, sans-serif;
+    --font-label: 'Mulish', system-ui, sans-serif;
+    --bg: #071422;
+    --bg-2: #0d2236;
+    --ink: #eef5f7;
+    --muted: #a3b8c4;
+    --panel: rgba(8, 19, 30, 0.78);
+    --panel-solid: #0b1a28;
+    --panel-ink: #eef5f7;
+    --panel-muted: #94aab7;
+    --line: rgba(255, 255, 255, 0.12);
+    --accent: #f28c28;
+    --chip-off: rgba(255, 255, 255, 0.08);
+    --radius: 14px;
+    --shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+    --c-great-walk: #f28c28;
+    --c-day-walk: #4fd1a5;
+    --c-summit: #eef3f8;
+    --c-region: #8ecbf0;
+    --c-realm: #c9a24a;
+    --c-experience: #3f7a4c;
+    --c-peril: #9b2c1f;
+
+    position: relative;
+    color: var(--ink);
+    background:
+      radial-gradient(120% 80% at 50% 0%, var(--bg-2) 0%, var(--bg) 60%),
+      var(--bg);
+    font-family: var(--font-ui);
+    transition: background-color 0.6s ease, color 0.6s ease;
+  }
+
+  .nzx[data-theme='me'] {
+    --font-display: 'IM Fell English', Georgia, serif;
+    --font-label: 'IM Fell English SC', 'IM Fell English', Georgia, serif;
+    --bg: #1a1009;
+    --bg-2: #3a2614;
+    --ink: #f3e7cc;
+    --muted: #cdb58a;
+    --panel: rgba(241, 228, 198, 0.94);
+    --panel-solid: #f1e4c6;
+    --panel-ink: #2b1d10;
+    --panel-muted: #6e5535;
+    --line: rgba(60, 38, 16, 0.22);
+    --accent: #c9a24a;
+    --chip-off: rgba(60, 38, 16, 0.08);
+    --shadow: 0 14px 40px rgba(20, 10, 2, 0.45);
+  }
+
+  .nzx [data-for] { display: none; }
+  .nzx[data-theme='nz'] [data-for='nz'],
+  .nzx[data-theme='me'] [data-for='me'] { display: inline; }
+
+  .nzx *, .nzx *::before, .nzx *::after { box-sizing: border-box; }
+  .nzx button { font: inherit; color: inherit; cursor: pointer; }
+  .nzx h1, .nzx h2, .nzx h3, .nzx p, .nzx ul { margin: 0; padding: 0; }
+  .nzx ul { list-style: none; }
+  .nzx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ── header ─────────────────────────────────────────────────────────── */
+  .nzx-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 28px 40px;
+    flex-wrap: wrap;
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 28px 32px 26px;
+  }
+  .nzx-head__titles { max-width: 640px; }
+  .nzx-eyebrow {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+  .nzx[data-theme='me'] .nzx-eyebrow {
+    font-family: 'IM Fell English', Georgia, serif;
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    font-size: 17px;
+  }
+  .nzx-title {
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: clamp(34px, 4.6vw, 60px);
+    line-height: 1.02;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .nzx[data-theme='me'] .nzx-title { font-weight: 400; letter-spacing: 0; }
+  .nzx-lede {
+    margin-top: 14px;
+    font-size: 17px;
+    line-height: 1.55;
+    color: var(--muted);
+    max-width: 58ch;
+  }
+  .nzx[data-theme='me'] .nzx-lede { font-family: 'IM Fell English', Georgia, serif; font-size: 19px; }
+
+  .nzx-tabs {
+    display: flex;
+    gap: 10px;
+    padding: 6px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--line);
+  }
+  .nzx[data-theme='me'] .nzx-tabs { background: rgba(243, 231, 204, 0.06); border-color: rgba(201, 162, 74, 0.35); }
+  .nzx-tab {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 230px;
+    padding: 9px 18px 9px 9px;
+    border: 1px solid transparent;
+    border-radius: 13px;
+    background: transparent;
+    text-align: left;
+    transition: background 0.25s, border-color 0.25s, transform 0.2s;
+  }
+  .nzx-tab:hover { background: rgba(255, 255, 255, 0.06); }
+  .nzx-tab[aria-selected='true'] {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.22);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  }
+  .nzx[data-theme='me'] .nzx-tab[aria-selected='true'] {
+    background: rgba(201, 162, 74, 0.16);
+    border-color: rgba(201, 162, 74, 0.6);
+  }
+  .nzx-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nzx-tab__thumb {
+    flex: none;
+    width: 46px;
+    height: 46px;
+    border-radius: 10px;
+    background-size: 340%;
+    background-position: 38% 70%;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  }
+  .nzx-tab__thumb--nz { background-image: url('/map/nz/poster.webp'); }
+  .nzx-tab__thumb--me { background-image: url('/map/me/poster.webp'); }
+  .nzx-tab__text { display: flex; flex-direction: column; gap: 2px; }
+  .nzx-tab__name { font-weight: 800; font-size: 16px; }
+  .nzx-tab[data-theme-tab='me'] .nzx-tab__name { font-family: 'IM Fell English', Georgia, serif; font-weight: 400; font-size: 19px; }
+  .nzx-tab__sub { font-size: 13px; color: var(--muted); }
+
+  /* ── stage ──────────────────────────────────────────────────────────── */
+  .nzx-stage {
+    position: relative;
+    height: clamp(560px, calc(100vh - 120px), 1000px);
+    overflow: hidden;
+    border-top: 1px solid var(--line);
+    background: #081c33;
+    transition: background-color 0.7s ease;
+  }
+  .nzx[data-theme='me'] .nzx-stage { background: #2b1a0c; }
+  .nzx-map {
+    position: absolute;
+    inset: 0;
+    background: transparent;
+    font-family: var(--font-ui);
+    outline: none;
+  }
+  .nzx-map.leaflet-container { background: transparent; }
+  .nzx-stage::after {
+    /* A soft edge vignette so the chrome floats on the image. It has to sit
+       above Leaflet's map pane (z 400, one stacking context for tiles, pins
+       and popups alike), so it stays clear of the centre where popups open. */
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(to bottom, rgba(3, 10, 18, 0.4), transparent 90px),
+      radial-gradient(140% 120% at 50% 50%, transparent 68%, rgba(0, 0, 0, 0.3));
+    z-index: 450;
+  }
+  .nzx[data-theme='me'] .nzx-stage::after {
+    background:
+      linear-gradient(to bottom, rgba(26, 16, 9, 0.4), transparent 90px),
+      radial-gradient(140% 120% at 50% 50%, transparent 64%, rgba(26, 14, 4, 0.42));
+  }
+
+  /* Shown when the wheel is used over the map without Ctrl/⌘: the page
+     scrolls instead of the map zooming, and this says how to zoom. */
+  .nzx-wheel-hint {
+    position: absolute;
+    inset: 0;
+    z-index: 650;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    background: rgba(4, 12, 20, 0.42);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  .nzx-wheel-hint.is-visible { opacity: 1; transition-duration: 0.12s; }
+  .nzx-wheel-hint__in {
+    padding: 14px 22px;
+    border-radius: 14px;
+    background: var(--panel-solid);
+    color: var(--panel-ink);
+    font: 700 16px var(--font-ui);
+    box-shadow: var(--shadow);
+  }
+  .nzx[data-theme='me'] .nzx-wheel-hint { background: rgba(26, 14, 4, 0.4); }
+  .nzx[data-theme='me'] .nzx-wheel-hint__in { font: 400 20px 'IM Fell English', Georgia, serif; }
+  .nzx-wheel-hint kbd {
+    display: inline-block;
+    margin: 0 3px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    border-bottom-width: 3px;
+    background: rgba(127, 127, 127, 0.14);
+    font: 800 14px var(--font-ui);
+  }
+
+  .nzx-tiles { transition: opacity 0.8s ease; }
+  .nzx[data-theme='nz'] .nzx-tiles--me,
+  .nzx[data-theme='me'] .nzx-tiles--nz { opacity: 0 !important; pointer-events: none; }
+
+  /* ── chips ──────────────────────────────────────────────────────────── */
+  .nzx-chips {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    right: 260px;
+    z-index: 500;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .nzx-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px 7px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--panel-ink);
+    font-size: 13px;
+    font-weight: 700;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+    transition: opacity 0.2s, background 0.2s;
+  }
+  .nzx[data-theme='me'] .nzx-chip { font-family: 'IM Fell English', Georgia, serif; font-weight: 400; font-size: 15px; }
+  .nzx-chip[aria-pressed='false'] { opacity: 0.55; }
+  .nzx-chip[aria-pressed='false'] .nzx-chip__dot { background: var(--chip-off); color: var(--panel-muted); }
+  .nzx-chip__dot {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    color: #10202c;
+  }
+  .nzx-chip__dot svg { width: 13px; height: 13px; }
+  .nzx-chip__n {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--chip-off);
+    color: var(--panel-muted);
+  }
+
+  [data-cat='great-walk'] { --c: var(--c-great-walk); }
+  [data-cat='day-walk'] { --c: var(--c-day-walk); }
+  [data-cat='summit'] { --c: var(--c-summit); }
+  [data-cat='region'] { --c: var(--c-region); }
+  [data-cat='realm'] { --c: var(--c-realm); }
+  [data-cat='experience'] { --c: var(--c-experience); }
+  [data-cat='peril'] { --c: var(--c-peril); }
+  .nzx-chip__dot, .nzx-item__dot { background: var(--c); }
+  .nzx[data-theme='me'] .nzx-chip__dot,
+  .nzx[data-theme='me'] .nzx-item__dot { color: #f3e7cc; box-shadow: inset 0 0 0 1.5px rgba(43, 29, 16, 0.55); }
+  .nzx[data-theme='me'] [data-cat='realm'] .nzx-chip__dot,
+  .nzx[data-theme='me'] [data-cat='realm'].nzx-item .nzx-item__dot { color: #2b1d10; }
+
+  /* ── controls ───────────────────────────────────────────────────────── */
+  .nzx-controls {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 600;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+    transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .nzx-places-btn, .nzx-zoom {
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--panel-ink);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  }
+  .nzx-places-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    font-weight: 800;
+    font-size: 14px;
+  }
+  .nzx[data-theme='me'] .nzx-places-btn { font-family: 'IM Fell English', Georgia, serif; font-weight: 400; font-size: 17px; }
+  .nzx-places-btn__n {
+    min-width: 24px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #1b1206;
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 900;
+    text-align: center;
+  }
+  .nzx-zoom { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; }
+  .nzx-zoom button {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 40px;
+    border: 0;
+    background: transparent;
+  }
+  .nzx-zoom button + button { border-top: 1px solid var(--line); }
+  .nzx-zoom button:hover, .nzx-places-btn:hover { background-color: rgba(127, 127, 127, 0.16); }
+  .nzx-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+  /* ── scale + compass + credit ───────────────────────────────────────── */
+  .nzx-scale {
+    position: absolute;
+    left: 20px;
+    bottom: 40px;
+    z-index: 500;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  }
+  .nzx[data-theme='me'] .nzx-scale { font-family: 'IM Fell English', Georgia, serif; font-weight: 400; font-size: 15px; color: #f3e7cc; }
+  .nzx-scale__bar {
+    height: 8px;
+    border: 2px solid currentColor;
+    border-top: 0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+    transition: width 0.3s;
+    background: repeating-linear-gradient(90deg, currentColor 0 25%, transparent 25% 50%);
+    background-size: 100% 3px;
+    background-repeat: no-repeat;
+    background-position: bottom;
+  }
+  .nzx-compass {
+    position: absolute;
+    right: 22px;
+    bottom: 40px;
+    width: 92px;
+    height: 92px;
+    z-index: 500;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+    transition: right 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .nzx-compass__ring { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: 1; }
+  .nzx-compass__ring--inner { stroke-dasharray: 1.5 2.5; }
+  .nzx-compass__dark { fill: rgba(255, 255, 255, 0.92); }
+  .nzx-compass__light { fill: rgba(255, 255, 255, 0.4); }
+  .nzx-compass__ord { fill: rgba(255, 255, 255, 0.28); }
+  .nzx-compass__n { fill: #fff; font: 800 11px var(--font-ui); }
+  .nzx[data-theme='me'] .nzx-compass { width: 128px; height: 128px; }
+  .nzx[data-theme='me'] .nzx-compass__ring { stroke: #3a2614; stroke-width: 1.2; }
+  .nzx[data-theme='me'] .nzx-compass__dark { fill: #3a2614; }
+  .nzx[data-theme='me'] .nzx-compass__light { fill: #c9a24a; }
+  .nzx[data-theme='me'] .nzx-compass__ord { fill: #8b6a3a; }
+  .nzx[data-theme='me'] .nzx-compass__n { fill: #3a2614; font: 400 13px 'IM Fell English SC', Georgia, serif; }
+  .nzx[data-theme='me'] .nzx-compass { filter: drop-shadow(0 1px 1px rgba(243, 231, 204, 0.6)); }
+
+  .nzx-credit {
+    position: absolute;
+    left: 20px;
+    bottom: 10px;
+    z-index: 500;
+    max-width: min(560px, calc(100% - 40px));
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.7);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  }
+  .nzx-credit summary { cursor: pointer; list-style: none; font-weight: 700; }
+  .nzx-credit summary::-webkit-details-marker { display: none; }
+  .nzx-credit summary::before { content: 'ⓘ '; }
+  .nzx-credit details[open] span {
+    display: block;
+    margin-top: 6px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--panel);
+    color: var(--panel-ink);
+    text-shadow: none;
+    line-height: 1.5;
+  }
+
+  /* ── drawer ─────────────────────────────────────────────────────────── */
+  .nzx-drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 700;
+    width: 372px;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel-solid);
+    color: var(--panel-ink);
+    border-left: 1px solid var(--line);
+    box-shadow: var(--shadow);
+    transform: translateX(105%);
+    transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.6s;
+  }
+  .nzx[data-theme='nz'] .nzx-drawer { background: rgba(8, 19, 30, 0.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .nzx[data-theme='me'] .nzx-drawer {
+    background:
+      radial-gradient(120% 60% at 30% 0%, rgba(255, 250, 235, 0.6), transparent 60%),
+      linear-gradient(#f1e4c6, #e7d4ac);
+    border-left: 1px solid rgba(58, 38, 20, 0.45);
+  }
+  .nzx.is-drawer-open .nzx-drawer { transform: none; }
+  .nzx.is-drawer-open .nzx-controls { transform: translateX(-372px); }
+  .nzx.is-drawer-open .nzx-compass { right: 394px; }
+  .nzx.is-drawer-open .nzx-chips { right: 640px; }
+
+  .nzx-drawer__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 22px 20px 12px 24px;
+  }
+  .nzx-drawer__title { font-family: var(--font-display); font-size: 22px; font-weight: 900; letter-spacing: -0.01em; }
+  .nzx[data-theme='me'] .nzx-drawer__title { font-weight: 400; font-size: 27px; letter-spacing: 0; }
+  .nzx-drawer__close {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: transparent;
+  }
+  .nzx-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 20px 10px 24px;
+    padding: 0 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: rgba(127, 127, 127, 0.1);
+    color: var(--panel-muted);
+  }
+  .nzx-search input {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--panel-ink);
+    font: 600 15px var(--font-ui);
+    outline: none;
+  }
+  .nzx[data-theme='me'] .nzx-search input { font: 400 17px 'IM Fell English', Georgia, serif; }
+  .nzx-search:focus-within { border-color: var(--accent); }
+  .nzx-list { flex: 1; overflow-y: auto; padding: 4px 12px 24px; overscroll-behavior: contain; }
+  .nzx-list__group + .nzx-list__group { margin-top: 10px; }
+  .nzx-list__heading {
+    padding: 12px 12px 6px;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--panel-muted);
+  }
+  .nzx[data-theme='me'] .nzx-list__heading { font-family: 'IM Fell English SC', Georgia, serif; font-weight: 400; font-size: 15px; letter-spacing: 0.08em; text-transform: none; }
+  .nzx-list__empty { padding: 20px 12px; color: var(--panel-muted); }
+  .nzx-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 12px;
+    border: 0;
+    border-radius: 11px;
+    background: transparent;
+    text-align: left;
+    transition: background 0.15s;
+  }
+  .nzx-item:hover, .nzx-item:focus-visible { background: rgba(127, 127, 127, 0.14); outline: none; }
+  .nzx-item.is-active { background: rgba(127, 127, 127, 0.22); }
+  .nzx-item__dot {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    color: #10202c;
+  }
+  .nzx-item__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .nzx-item__name { font-weight: 800; font-size: 15px; line-height: 1.25; }
+  .nzx[data-theme='me'] .nzx-item__name { font-family: 'IM Fell English', Georgia, serif; font-weight: 400; font-size: 18px; }
+  .nzx-item__sub { font-size: 13px; color: var(--panel-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nzx[data-theme='me'] .nzx-item__sub { font-family: 'IM Fell English', Georgia, serif; font-style: italic; font-size: 15px; }
+  .nzx-item__fact { flex: none; font-size: 12px; font-weight: 800; color: var(--panel-muted); }
+
+  /* ── pins ───────────────────────────────────────────────────────────── */
+  .nzx-pin { background: none; border: 0; }
+  .nzx-pin__dot {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--c);
+    color: #0d1b26;
+    box-shadow: 0 0 0 2.5px #fff, 0 4px 14px rgba(0, 0, 0, 0.45);
+    transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1), box-shadow 0.2s;
+    /* `backwards`, not `both`: a filled-forwards animation would pin the
+       transform and the hover scale below would never apply. */
+    animation: nzx-pop-in 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+  }
+  .nzx-pin__dot svg { width: 15px; height: 15px; }
+  .nzx-pin:hover .nzx-pin__dot, .nzx-pin.is-hover .nzx-pin__dot, .nzx-pin.is-active .nzx-pin__dot {
+    transform: scale(1.22);
+    box-shadow: 0 0 0 3px #fff, 0 0 0 9px color-mix(in srgb, var(--c) 35%, transparent), 0 6px 18px rgba(0, 0, 0, 0.5);
+  }
+  .nzx-pin:focus-visible { outline: none; }
+  .nzx-pin:focus-visible .nzx-pin__dot { box-shadow: 0 0 0 3px #fff, 0 0 0 7px var(--accent); }
+  .nzx-pin__label {
+    position: absolute;
+    left: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%);
+    white-space: nowrap;
+    font: 800 13px/1 var(--font-ui);
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  .nzx-map[data-zoom='near'] .nzx-pin__label,
+  .nzx-pin:hover .nzx-pin__label,
+  .nzx-pin.is-hover .nzx-pin__label,
+  .nzx-pin.is-active .nzx-pin__label { opacity: 1; }
+
+  .nzx-pin--region .nzx-pin__dot {
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(8, 28, 51, 0.65), 0 2px 8px rgba(0, 0, 0, 0.5);
+  }
+  .nzx-pin--region .nzx-pin__label {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.92);
+  }
+  .nzx-map[data-zoom='mid'] .nzx-pin--region .nzx-pin__label { opacity: 1; }
+
+  .nzx-pin--me .nzx-pin__dot {
+    color: #f3e7cc;
+    box-shadow: 0 0 0 2px #2b1d10, 0 0 0 4px #c9a24a, 0 0 0 5px #2b1d10, 0 4px 10px rgba(40, 20, 5, 0.55);
+  }
+  .nzx-pin--me [data-cat='realm'] { color: #2b1d10; }
+  .nzx-pin--me:hover .nzx-pin__dot, .nzx-pin--me.is-hover .nzx-pin__dot, .nzx-pin--me.is-active .nzx-pin__dot {
+    box-shadow: 0 0 0 2px #2b1d10, 0 0 0 4px #c9a24a, 0 0 0 5px #2b1d10, 0 0 0 11px rgba(201, 162, 74, 0.35), 0 6px 14px rgba(40, 20, 5, 0.6);
+  }
+  .nzx-pin--me .nzx-pin__label {
+    font: italic 400 17px/1 'IM Fell English', Georgia, serif;
+    color: #2b1d10;
+    text-shadow: 0 0 3px #f1e4c6, 0 0 6px #f1e4c6, 0 0 10px #f1e4c6;
+  }
+
+  @keyframes nzx-pop-in {
+    from { transform: scale(0.2); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  /* ── painted labels ─────────────────────────────────────────────────── */
+  .nzx-label { pointer-events: none; }
+  .nzx-label__in {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transform: translate(-50%, -50%) rotate(var(--rot));
+    white-space: nowrap;
+    transition: opacity 0.4s;
+  }
+  .nzx-label__text {
+    font: 900 calc(15px * var(--zs, 1)) / 1 var(--font-label);
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.78);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  }
+  .nzx-label__sub {
+    margin-top: 0.4em;
+    font: italic 600 calc(12px * var(--zs, 1)) / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: rgba(255, 255, 255, 0.7);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  }
+  .nzx-label--sea .nzx-label__text {
+    font-style: italic;
+    font-weight: 600;
+    letter-spacing: 0.4em;
+    color: rgba(190, 225, 245, 0.55);
+  }
+  .nzx-label--minor .nzx-label__text { font-size: calc(10px * var(--zs, 1)); letter-spacing: 0.25em; }
+  .nzx-label--minor .nzx-label__sub { font-size: calc(9px * var(--zs, 1)); }
+  .nzx-map[data-zoom='near'] .nzx-label--land .nzx-label__in,
+  .nzx-map[data-zoom='near'] .nzx-label--sea .nzx-label__in { opacity: 0; }
+  .nzx-map[data-zoom='far'] .nzx-label--minor .nzx-label__in { opacity: 0; }
+
+  .nzx-label--me .nzx-label__text {
+    font-weight: 400;
+    font-size: calc(19px * var(--zs, 1));
+    letter-spacing: 0.22em;
+    color: rgba(58, 30, 12, 0.82);
+    text-shadow: 0 0 4px rgba(241, 228, 198, 0.9);
+  }
+  .nzx-label--me.nzx-label--sea .nzx-label__text {
+    font-family: 'IM Fell English', Georgia, serif;
+    text-transform: none;
+    letter-spacing: 0.3em;
+    color: rgba(40, 52, 60, 0.6);
+    text-shadow: none;
+  }
+  .nzx-label--me .nzx-label__sub {
+    font-family: 'IM Fell English', Georgia, serif;
+    font-weight: 400;
+    color: rgba(40, 52, 60, 0.6);
+    text-shadow: none;
+  }
+  .nzx-label--me.nzx-label--minor .nzx-label__text { font-size: calc(12px * var(--zs, 1)); color: rgba(58, 30, 12, 0.7); }
+
+  /* ── popups ─────────────────────────────────────────────────────────── */
+  .nzx-popup .leaflet-popup-content-wrapper {
+    padding: 0;
+    border-radius: 16px;
+    background: #0b1a28;
+    color: #eef5f7;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .nzx-popup .leaflet-popup-tip { background: #0b1a28; box-shadow: none; }
+  .nzx-popup .leaflet-popup-content { margin: 0; width: auto !important; min-width: 240px; font-family: 'Mulish', system-ui, sans-serif; }
+  .nzx-popup .leaflet-popup-close-button { top: 10px !important; right: 10px !important; color: rgba(255, 255, 255, 0.6) !important; font-size: 20px !important; }
+  .nzx-pop { padding: 18px 20px 18px; }
+  .nzx-pop__cat {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px !important;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--c);
+  }
+  .nzx-pop__glyph {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--c);
+    color: #0d1b26;
+  }
+  .nzx-pop__glyph svg { width: 12px; height: 12px; }
+  .nzx-pop__title { margin: 0; font: 900 21px/1.15 'Mulish', system-ui, sans-serif; letter-spacing: -0.01em; color: inherit; }
+  .nzx-pop__sub { margin: 4px 0 0 !important; font-size: 14px; color: #94aab7; }
+  .nzx-pop__facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+  .nzx-pop__facts li {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .nzx-pop__blurb { margin: 12px 0 0 !important; font-size: 14px; line-height: 1.55; color: #cbd8df; }
+  .nzx-pop__link {
+    display: inline-flex;
+    gap: 6px;
+    margin-top: 14px;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--c) !important;
+    text-decoration: none;
+  }
+  .nzx-pop__link:hover { text-decoration: underline; }
+  .nzx-pop[data-cat='summit'] .nzx-pop__cat, .nzx-pop[data-cat='summit'] .nzx-pop__link { color: #eef3f8 !important; }
+
+  .nzx-popup--me .leaflet-popup-content-wrapper {
+    border-radius: 6px;
+    background:
+      radial-gradient(120% 80% at 20% 0%, rgba(255, 250, 235, 0.7), transparent 60%),
+      linear-gradient(#f3e7cc, #e4cfa3);
+    color: #2b1d10;
+    border: 1px solid #6e5535;
+    box-shadow: 0 0 0 4px rgba(241, 228, 198, 0.9), 0 0 0 5px #6e5535, 0 18px 40px rgba(30, 15, 4, 0.55);
+  }
+  .nzx-popup--me .leaflet-popup-tip { background: #e8d5ac; border: 1px solid #6e5535; }
+  .nzx-popup--me .leaflet-popup-close-button { color: #6e5535 !important; }
+  .nzx-popup--me .nzx-pop__cat { font: 400 15px 'IM Fell English SC', Georgia, serif; letter-spacing: 0.06em; text-transform: none; color: #6e5535; }
+  .nzx-popup--me .nzx-pop__glyph { color: #f3e7cc; box-shadow: inset 0 0 0 1.5px rgba(43, 29, 16, 0.6); }
+  .nzx-popup--me [data-cat='realm'] .nzx-pop__glyph { color: #2b1d10; }
+  .nzx-popup--me .nzx-pop__title { font: 400 27px/1.1 'IM Fell English', Georgia, serif; }
+  .nzx-popup--me .nzx-pop__sub { font: italic 400 16px 'IM Fell English', Georgia, serif; color: #6e5535; }
+  .nzx-popup--me .nzx-pop__blurb { font: 400 16px/1.45 'IM Fell English', Georgia, serif; color: #3d2a16; }
+  .nzx-popup--me .nzx-pop__link { font: italic 400 17px 'IM Fell English', Georgia, serif; color: #8e2a1e !important; }
+
+  .nzx .leaflet-control-container { display: none; }
+
+  /* ── regions list ───────────────────────────────────────────────────── */
+  .nzx-regions { background: #f6f4ef; color: #172431; font-family: 'Mulish', 'Open Sans', system-ui, sans-serif; }
+  .nzx-regions__inner { max-width: 1240px; margin: 0 auto; padding: 72px 32px 84px; }
+  .nzx-regions__head { max-width: 720px; margin-bottom: 40px; }
+  .nzx-regions__eyebrow { margin: 0 0 10px; font-size: 12px; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: #c76a12; }
+  .nzx-regions__title { margin: 0; font-size: clamp(28px, 3.2vw, 40px); line-height: 1.12; font-weight: 900; letter-spacing: -0.015em; color: #172431; }
+  .nzx-regions__lede { margin: 14px 0 0; font-size: 17px; line-height: 1.55; color: #55626d; }
+  .nzx-regions__cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 40px; }
+  .nzx-island__title {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin: 0 0 14px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid #172431;
+    font-size: 22px;
+    font-weight: 900;
+    color: #172431;
+  }
+  .nzx-island__maori { font-size: 15px; font-weight: 600; font-style: italic; color: #7a8791; }
+  .nzx-island__list { margin: 0; padding: 0; list-style: none; }
+  .nzx-region {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid rgba(23, 36, 49, 0.12);
+  }
+  .nzx-region__link {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 14px 4px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .nzx-region__name { font-size: 17px; font-weight: 800; color: #172431; transition: color 0.15s; }
+  .nzx-region__link:hover .nzx-region__name { color: #c76a12; }
+  .nzx-region__brief { font-size: 14px; color: #6a7680; }
+  .nzx-region__show {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(23, 36, 49, 0.18);
+    background: #fff;
+    color: #172431;
+    font: 800 12px 'Mulish', system-ui, sans-serif;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .nzx-region__show:hover { border-color: #c76a12; color: #c76a12; }
+
+  /* ── small screens ──────────────────────────────────────────────────── */
+  @media (max-width: 991px) {
+    .nzx-head { padding: 22px 20px 20px; }
+    .nzx-tabs { width: 100%; }
+    .nzx-tab { flex: 1; min-width: 0; }
+    .nzx.is-drawer-open .nzx-chips { right: 16px; }
+  }
+  @media (max-width: 760px) {
+    .nzx-stage { height: 78vh; min-height: 520px; }
+    .nzx-tab { padding: 7px 10px 7px 7px; gap: 9px; }
+    .nzx-tab__thumb { width: 36px; height: 36px; }
+    .nzx-tab__sub { display: none; }
+    .nzx-chips {
+      right: 70px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 4px;
+    }
+    .nzx-chips::-webkit-scrollbar { display: none; }
+    .nzx-chip { flex: none; }
+    .nzx-chips { top: 12px; left: 12px; right: 12px; }
+    .nzx-controls { top: 60px; right: 12px; }
+    .nzx-drawer {
+      top: auto;
+      left: 0;
+      width: auto;
+      height: 68%;
+      border-left: 0;
+      border-top: 1px solid var(--line);
+      border-radius: 18px 18px 0 0;
+      transform: translateY(105%);
+    }
+    .nzx.is-drawer-open .nzx-drawer { transform: none; }
+    .nzx.is-drawer-open .nzx-controls { transform: none; }
+    .nzx.is-drawer-open .nzx-compass { right: 16px; }
+    .nzx-compass, .nzx[data-theme='me'] .nzx-compass { width: 64px; height: 64px; right: 16px; bottom: 44px; }
+    .nzx-regions__cols { grid-template-columns: 1fr; }
+    .nzx-regions__inner { padding: 52px 20px 64px; }
+  }
+</style>

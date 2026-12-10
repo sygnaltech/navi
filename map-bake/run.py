@@ -15,13 +15,14 @@ Stages:
   render_nz.py   theme "New Zealand"  -> .cache/theme_nz.png
   render_me.py   theme "Middle-earth" -> .cache/theme_me.png
   tiles.py       cut both into web/public/map/<theme>/{z}/{x}/{y}.webp
+  export3d.py    height + land-cover data for the WebGL map, web/public/map3d/
 """
 import os
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STAGES = ["fetch.py", "reproject.py", "terrain.py", "render_nz.py", "render_me.py", "tiles.py"]
+STAGES = ["fetch.py", "reproject.py", "terrain.py", "render_nz.py", "render_me.py", "tiles.py", "export3d.py"]
 
 for stage in STAGES:
     print(f"\n── {stage}", flush=True)
