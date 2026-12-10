@@ -1,0 +1,34 @@
+---
+/**
+ * `/explore3` — the live map: 3D terrain drawn from data with an ocean to the
+ * horizon, and animated wildlife and adventures with sound on hover. For
+ * comparison with `/explore` (tiles) and `/explore2` (the first WebGL map).
+ *
+ * Not in the nav or sitemap: reachable by URL only.
+ */
+import Shell from '../layouts/Shell.astro';
+import LiveMap from '../components/map/LiveMap.astro';
+import {headFor, pages} from '../lib/ported';
+import {getShell} from '../lib/cms';
+import {MAP_SOURCE, mapPageBody} from '../lib/map/page-body';
+
+export const prerender = false;
+
+const page = pages[MAP_SOURCE];
+const shell = await getShell();
+---
+
+<Shell
+  lang={page.lang}
+  wfPage={page.wfPage}
+  bodyAttrs={page.bodyAttrs}
+  title="New Zealand, alive | Navi Tours"
+  description="A live 3D map of New Zealand: real terrain to scale, whales, dolphins, volcanoes and adventures where they really happen."
+  ogTitle="New Zealand, alive"
+  ogDescription="Real terrain to scale, with whales, dolphins, volcanoes and adventures where they really happen."
+  head={headFor(MAP_SOURCE)}
+  body={mapPageBody()}
+  shell={shell}
+>
+  <LiveMap areas={shell.areas} />
+</Shell>

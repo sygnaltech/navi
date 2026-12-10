@@ -37,6 +37,12 @@ UA = {"User-Agent": "map-bake/1.0 (static map renderer)"}
 
 SOURCES = {
     "dem": (9, "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png", "png"),
+    # The same elevation at zoom 7 (~1 km/px), used only for the seafloor of
+    # the live map (export_live.py). Zooms 8 and 9 carry a corrupt tile column
+    # east of 178.59°E (a ghost island and a false shallow shelf off East
+    # Cape); zoom 7 is built from the clean ocean grids. The deep seafloor is
+    # no sharper than ~2 km in any source, so nothing is lost.
+    "dem7": (7, "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png", "png"),
     "bmng": (8, "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/"
                 "GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg", "jpg"),
     # The colour layer actually used. Blue Marble above is a JULY composite —

@@ -5,6 +5,7 @@ Stage 1: reproject the cached Web Mercator tiles onto the NZTM grid.
 
 Writes, all WIDTH x HEIGHT:
   .cache/grid_dem.npy   float32 metres, negative = seafloor
+  .cache/grid_dem7.npy  the same from zoom 7 (clean seafloor; see fetch.py)
   .cache/grid_rgb.npy   uint8 Landsat WELD colour, gaps filled from Blue Marble
   .cache/grid_bmng.npy  uint8 Blue Marble colour (used to sanity-check the coast)
 plus low-resolution previews for a quick visual check.
@@ -80,6 +81,12 @@ def main():
     # within 10% of the source resolution, so cubic buys nothing here anyway.
     dem = sample(dem_src, lat, lon, z, x0, y0, order=1).astype(np.float32)
     np.save(os.path.join(CACHE, "grid_dem.npy"), dem)
+
+    # Zoom-7 elevation, for the live map's seafloor (see fetch.py). Cubic is
+    # fine here: there are no lake flats to protect at 1 km.
+    d7_src, z, x0, y0 = mosaic("dem7", terrarium)
+    np.save(os.path.join(CACHE, "grid_dem7.npy"), sample(d7_src, lat, lon, z, x0, y0, order=3).astype(np.float32))
+    del d7_src
 
     bm_src, z, x0, y0 = mosaic("bmng", rgb)
     print("bmng mosaic", bm_src.shape)
