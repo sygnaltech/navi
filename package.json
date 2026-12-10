@@ -1,7 +1,7 @@
 {
   "name": "tournewzealand-com",
   "type": "module",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "private": true,
   "description": "www.tournewzealand.com — repo root. The site is web/, the Studio is studio/; schema/, config/, project.jsonc and migration-scripts/ are shared by both.",
   "scripts": {
@@ -35,7 +35,9 @@
     "//preflight": "Needs a RUNNING SERVER, because every page renders on demand: VERIFY_BASE=http://localhost:4322 npm run preflight",
     "preflight": "npm run build && npm test && npm run test:templates && npm run check && npm run verify -- --cms --routes && npm run verify:assets && npm run sitemap && npm run assets:check && npm run sanity:verify",
     "test:templates": "node --experimental-strip-types migration-scripts/test-templates.mjs",
-    "seams:sync": "node migration-scripts/sync-seams.mjs"
+    "seams:sync": "node migration-scripts/sync-seams.mjs",
+    "//map:bake": "Rebuilds web/public/map/ (the /explore tiles) from public elevation and imagery data. CPU only; needs Python with numpy, scipy and Pillow.",
+    "map:bake": "python map-bake/run.py"
   },
   "dependencies": {
     "jsonc-parser": "^3.3.1"

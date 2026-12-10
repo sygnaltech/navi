@@ -1,0 +1,55 @@
+---
+/**
+ * `/explore` — the interactive map (phase 1: look, layout, map design).
+ *
+ * Built on the ported `/map` page so it keeps the site's head, nav, subscribe
+ * band, footer and scripts byte-for-byte: only the hero and the two region
+ * lists are cut out, and the explorer component renders in their place. The
+ * old `/map` is untouched and still served by the catch-all route.
+ *
+ * Deliberately not in the nav or sitemap yet — it is reachable by URL only
+ * until it replaces `/map`.
+ */
+import Shell from '../layouts/Shell.astro';
+import MapExplorer from '../components/map/MapExplorer.astro';
+import {bodyFor, headFor, pages} from '../lib/ported';
+import {getShell} from '../lib/cms';
+
+export const prerender = false;
+
+const SOURCE = 'map';
+const page = pages[SOURCE];
+
+/** Cut `[from, to)` out of the ported body, failing loudly if either end moved. */
+function cut(html: string, from: string, to: string, replacement: string) {
+  const a = html.indexOf(from);
+  const b = html.indexOf(to, a);
+  if (a < 0 || b < 0) throw new Error(`explore: marker not found in main.${SOURCE}.html (${a < 0 ? from : to})`);
+  return html.slice(0, a) + replacement + html.slice(b);
+}
+
+let body = bodyFor(SOURCE);
+// The hero and the old map + lists give way to the explorer.
+body = cut(body, '<div data-ix="move-down-on-load" class="hero-medium map-of-nz">', '<div class="subscribe">', '<!--wf:slot-->\n    ');
+// The old page's SVGInjector loader and call targeted the image map that is gone.
+const SVG_INJECTOR = /<!-- https:\/\/github\.com\/iconic\/SVGInjector -->[\s\S]*?SVGInjector\(\$\("#map2"\)\);[\s\S]*?<\/script>/;
+if (!SVG_INJECTOR.test(body)) throw new Error(`explore: SVGInjector block not found in main.${SOURCE}.html`);
+body = body.replace(SVG_INJECTOR, '');
+
+const shell = await getShell();
+---
+
+<Shell
+  lang={page.lang}
+  wfPage={page.wfPage}
+  bodyAttrs={page.bodyAttrs}
+  title="Explore the Map of New Zealand | Navi Tours"
+  description="An interactive, true-to-scale map of New Zealand: the Great Walks, summits and regions, and the real Middle-earth of The Lord of the Rings."
+  ogTitle="Explore New Zealand"
+  ogDescription="The Great Walks, the Southern Alps, and the real Middle-earth, on one true-to-scale map."
+  head={headFor(SOURCE)}
+  body={body}
+  shell={shell}
+>
+  <MapExplorer areas={shell.areas} />
+</Shell>

@@ -66,6 +66,14 @@ const footer = stamp(footerHtml);
 const document = body
   .replace('<!--wf:nav-->', () => nav)
   .replace('<!--wf:footer-->', () => footer);
+
+/**
+ * A page built partly from components (not only from a ported HTML string)
+ * marks where they go with `<!--wf:slot-->`; the default slot renders there.
+ * Without the marker the body renders whole, exactly as before.
+ */
+const SLOT = '<!--wf:slot-->';
+const [before, after] = document.includes(SLOT) ? document.split(SLOT, 2) : [document, undefined];
 ---
 
 <html lang={lang} data-wf-page={wfPage} data-wf-site={project.webflow.siteId}>
@@ -85,6 +93,8 @@ const document = body
     <Fragment set:html={head} />
   </head>
   <body {...bodyAttrs}>
-    <Fragment set:html={document} />
+    <Fragment set:html={before} />
+    {after !== undefined && <slot />}
+    {after !== undefined && <Fragment set:html={after} />}
   </body>
 </html>

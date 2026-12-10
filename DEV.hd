@@ -6,6 +6,58 @@ format-version: 2
 Got it. The web hooks are actually called by Sygnal forms. I need to analyze therefore.
 
 
+# map
+
+Phase 1 is built and the production build passes, but I haven't seen the page running in a browser yet. Nothing is on port 3000, and I don't start dev servers myself. Please run `npm run dev` and tell me the port (or just open `http://localhost:3000/explore`), and I'll go through layout and interactions with you.
+
+You can see the two map designs now:
+
+-   Southern Alps, both themes side by side: `C:\Users\OEM\AppData\Local\Temp\claude\f821436a56d89255\b5be0a5f-7fc4-4c3c-b185-981628271518\scratchpad\explore-themes-alps.jpg`
+
+-   The whole country, both themes: `C:\Users\OEM\AppData\Local\Temp\claude\f821436a56d89255\b5be0a5f-7fc4-4c3c-b185-981628271518\scratchpad\explore-themes-overview.jpg`
+
+**The map** is baked from real data, not drawn:
+
+-   **Accurate size:** it uses NZTM2000, NZ's official projection, so the scale bar is true. Every pin is placed with the same maths as the map image, so it sits on the same spot in both views; I checked that on the baked image.
+
+-   **New Zealand view:** summer Landsat satellite imagery with relief shading from real elevation data. It shows real snow and glaciers, each lake in its own colour (turquoise Pukaki), rivers traced from the terrain, and the seafloor shaded by depth.
+
+-   **Middle-earth view:** the same coastline, lakes and rivers drawn as an antique map. Mountains are inked as about 196,000 small pen strokes, forests are stamped as about 28,000 little trees where the imagery shows native bush, and the paper has stains, burnt edges and ripple lines along the coast.
+
+**The page** is at `/explore`, built from [explore.astro](vscode-webview://10389kl819n1oq007gbgo29djitavetbhtbp555f5ks7h8gvggue/web/src/pages/explore.astro) and [MapExplorer.astro](vscode-webview://10389kl819n1oq007gbgo29djitavetbhtbp555f5ks7h8gvggue/web/src/components/map/MapExplorer.astro):
+
+-   The site nav, subscribe band and footer stay. The old `/map` is untouched.
+
+-   Tabs switch between the two views with a crossfade. A `#middle-earth` link opens the second tab directly.
+
+-   Category filters, zoom controls, a scale bar and a compass sit over the map.
+
+-   A **Places** drawer slides out from the side with search. It's open by default on wide screens and becomes a bottom panel on phones.
+
+-   Clicking a pin opens a card styled for the current view.
+
+-   Below the map, your 15 regions from the database are listed by island, each with a **Map** button that flies to it.
+
+-   Pins for now: 11 Great Walks with DOC distances and durations, 11 iconic walks, 6 summits, 15 regions, and 19 filming locations under their Middle-earth names. No tours yet, as agreed.
+
+**Decisions you might want to change:**
+
+-   **URL:** I used `/explore` alongside the old page. It isn't in the nav or sitemap.
+
+-   **New dependency:** Leaflet, the map viewer, added to `web/`.
+
+-   **Image size in the repo:** the map images are 6.1 MB (1,238 files) under `web/public/map/`, committed with the site. `npm run map:bake` rebuilds them in about two minutes on the CPU, using the scripts in `map-bake/`.
+
+-   **Detail limit:** the sharpest level is 250 m per pixel, and the last two zoom steps enlarge that. Going finer is possible but roughly quadruples the image size.
+
+-   **Data and licensing:** all sources are free for commercial use, and the credits are under a "Map data" link on the map. One source tile carried a strip of false land off East Cape, which I removed.
+
+-   **Check before launch:**
+
+    -   The big Middle-earth area names (Rohan, Gondor and so on) are my placement and worth a look.
+
+    -   A few filming-location coordinates are approximate to within a few km: Poolburn, Mount Sunday, Mavora and Kepler Mire.
+
 # mailchimp
 
 ```
