@@ -27,6 +27,8 @@ OUT = os.path.join(ROOT, "web", "public", "map3d", "tour")
 VOICE = os.environ.get("TOUR_EDGE_VOICE", "en-US-ChristopherNeural")
 RATE = os.environ.get("TOUR_EDGE_RATE", "-6%")
 FORCE = "--force" in sys.argv
+# The progress marks are not in the Windows console's default code page.
+sys.stdout.reconfigure(encoding="utf-8")
 
 
 async def main():
