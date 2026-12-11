@@ -27,3 +27,7 @@ map-bake/.cache/
 # reference and is committed; the binary assets are ~320MB and are re-fetched
 # into the build by `npm run localise:assets`, so they stay out of git.
 _source/assets/
+
+*.mp4
+*.mp3
+*.wav

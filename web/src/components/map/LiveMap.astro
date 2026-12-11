@@ -33,6 +33,11 @@ const payload = payloadJson(Astro.props.areas);
         <span data-for="nz">True-to-scale terrain drawn live from elevation data, with whales, dolphins, volcanoes and adventures where they really happen. Hover over one to hear it.</span>
         <span data-for="me">The same land, inked as an old map: the Shire, the fires of Mount Doom, and the Eagles over the Misty Mountains.</span>
       </p>
+      <button type="button" class="lv-start" data-tour-start>
+        <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4.5 2.5v11l9-5.5z" fill="currentColor" /></svg>
+        <span>Play the guided tour</span>
+        <span class="lv-start__sub">14 stops · about 5 minutes · sound on</span>
+      </button>
     </div>
 
     <div class="nzx-tabs" role="tablist" aria-label="Map view">
@@ -220,6 +225,25 @@ const payload = payloadJson(Astro.props.areas);
   .x3-card__sound { margin-top: 4px; font: 700 11px var(--font-ui); color: var(--panel-muted); }
   .x3-card__sound.is-on::before { content: '♪ '; color: var(--accent); }
   .nzx[data-theme='me'] .x3-card__name { font: 400 20px 'IM Fell English', Georgia, serif; }
+
+  .lv-start {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 18px;
+    padding: 12px 22px 12px 18px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font: 800 17px var(--font-ui);
+    cursor: pointer;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .lv-start:hover { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35); }
+  .lv-start__sub { font: 600 13px var(--font-ui); opacity: 0.85; }
+  .lv.is-touring .lv-start { visibility: hidden; }
 
   /* The guided tour: a pill above the sliders; while touring, a caption
      panel in their place. */

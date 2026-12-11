@@ -593,7 +593,7 @@ export async function mountLiveMap(root: HTMLElement) {
       // On the tour the caption tells the story; keep the shot clear.
       card.hidden = v === featured;
       // Under the tour's narration, the scene's sounds play quietly.
-      sound.play(v.info.id, v.info.beds, v === featured ? 0.3 : 1);
+      sound.play(v.info.id, v.info.beds, v === featured ? 0.6 : 1);
     } else {
       card.hidden = true;
       sound.stop();
@@ -621,7 +621,7 @@ export async function mountLiveMap(root: HTMLElement) {
     sound.enabled = !sound.enabled;
     localStorage.setItem('nzx-sound', sound.enabled ? 'on' : 'off');
     if (!sound.enabled) sound.stop();
-    else if (hovered) sound.play(hovered.info.id, hovered.info.beds, hovered === featured ? 0.3 : 1);
+    else if (hovered) sound.play(hovered.info.id, hovered.info.beds, hovered === featured ? 0.6 : 1);
     // Mute means everything, the tour's narration included.
     tour.setMuted(!sound.enabled);
     if (hovered) renderCard(hovered);
@@ -705,6 +705,11 @@ export async function mountLiveMap(root: HTMLElement) {
     },
   );
   tour.setMuted(!sound.enabled);
+  // The header's big Play button: bring the map into view and start.
+  root.querySelector('[data-tour-start]')?.addEventListener('click', () => {
+    stage.scrollIntoView({behavior: 'smooth', block: 'start'});
+    tour.play();
+  });
   // Taking hold of the map pauses the tour; Play picks it up again.
   renderer.domElement.addEventListener('pointerdown', () => tour.pause());
 
@@ -782,6 +787,12 @@ export async function mountLiveMap(root: HTMLElement) {
     else if (!pinned) {
       const hit = pointer.inside && !pointer.buttons ? pick(pointer.x, pointer.y) : null;
       setHover(hit);
+    }
+    // Audio starts asynchronously after the first click: if the scene asked
+    // for its sound before the browser was ready, start it now.
+    if (hovered && sound.enabled && sound.ready && !sound.isPlaying(hovered.info.id)) {
+      sound.play(hovered.info.id, hovered.info.beds, hovered === featured ? 0.6 : 1);
+      if (!card.hidden) renderCard(hovered);
     }
     if (hovered) {
       const s = lifeScreen.get(hovered);
