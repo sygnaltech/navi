@@ -308,6 +308,8 @@ export function bird(look: BirdLook): Jointed {
 export const albatross = () => bird({body: 0xf4f2ec, wingTop: 0x2f2c2a, wingBottom: 0xf1efe9, tip: 0x1e1c1b, head: 0xf7f5ef, bill: 0xe9c79a, span: 1.05, chord: 0.12});
 export const gannet = () => bird({body: 0xf5f3ee, wingTop: 0xf3f1ec, wingBottom: 0xf6f4f0, tip: 0x141414, head: 0xe9d38c, bill: 0x9aa2a8, span: 0.55, chord: 0.12});
 export const eagle = () => bird({body: 0x5a3a20, wingTop: 0x4a301b, wingBottom: 0x6b4a2c, tip: 0x241710, head: 0xb08a52, bill: 0xd9a628, span: 0.75, chord: 0.22, fingers: true});
+/** Kererū, the native wood pigeon: bronze-green above, with a red bill. */
+export const kereru = () => bird({body: 0x5d7444, wingTop: 0x5f7342, wingBottom: 0x9aa58a, tip: 0x46552f, head: 0x557040, bill: 0xc23b2e, span: 0.36, chord: 0.14});
 
 /** Yellow-eyed penguin (hoiho): slate back, white front, a yellow band through the eye. */
 export function penguin(): Jointed {
@@ -666,6 +668,130 @@ export function hobbitHole(): Jointed {
   }
   root.add(frame, dark, hinge, chimney, path, gate);
   return {root, parts: {door: hinge, chimney}};
+}
+
+// ── forest ─────────────────────────────────────────────────────────────
+
+/** Random vertex colours between two shades: bark, leaves. */
+function mottle(g: THREE.BufferGeometry, a: THREE.ColorRepresentation, b: THREE.ColorRepresentation) {
+  const pos = g.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const ca = new THREE.Color(a);
+  const cb = new THREE.Color(b);
+  for (let i = 0; i < pos.count; i++) {
+    tmpC.copy(ca).lerp(cb, Math.random());
+    col.set([tmpC.r, tmpC.g, tmpC.b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** A tapering branch from the origin along `dir`, `len` long. */
+function bough(dir: THREE.Vector3, len: number, r0: number, r1: number, mat: THREE.Material) {
+  const g = new THREE.CylinderGeometry(r1, r0, len, 8, 1);
+  g.translate(0, len / 2, 0);
+  const m = new THREE.Mesh(g, mat);
+  m.quaternion.setFromUnitVectors(UP, dir.clone().normalize());
+  return m;
+}
+
+/** A faceted, flattened clump of foliage. */
+function clump(r: number, mat: THREE.Material, dark = 0x557a3a, light = 0x86a856) {
+  const g = mottle(new THREE.IcosahedronGeometry(r, 1), dark, light);
+  g.scale(1, 0.6, 1);
+  return new THREE.Mesh(g, mat);
+}
+
+const leafMat = () => new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.9, flatShading: true});
+
+/**
+ * A great kauri, after Tāne Mahuta: a clean, barely tapering column of grey
+ * bark for a third of its height, then a few massive limbs holding up a
+ * broad crown that stands clear of the forest, hung with perching lilies.
+ * About 1.5 units tall; the crown (part `crown`) can sway.
+ */
+export function kauri(): Jointed {
+  const root = new THREE.Group();
+  const bark = new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.95});
+  const leaves = leafMat();
+  const lily = flat(0x8aa556, {roughness: 0.8});
+  const top = 0.52;
+  const prof: Key[] = [[0.15, 0], [0.12, 0.02], [0.1, 0.06], [0.092, 0.14], [0.088, 0.3], [0.083, top], [0.07, top + 0.06]];
+  const trunk = mottle(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 20), 0x8c877b, 0xaba596);
+  root.add(new THREE.Mesh(trunk, bark));
+
+  const crown = new THREE.Group();
+  crown.position.y = top;
+  root.add(crown);
+  // [bearing, elevation, length] of each main limb; the last is the leader.
+  const limbs: [number, number, number][] = [[0.3, 0.95, 0.62], [1.4, 0.8, 0.58], [2.5, 1.0, 0.6], [3.6, 0.85, 0.66], [4.8, 0.9, 0.56], [5.7, 1.05, 0.6], [0.9, 1.4, 0.72]];
+  const dirOf = (az: number, el: number) => new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
+  limbs.forEach(([az, el, len], i) => {
+    const d = dirOf(az, el);
+    crown.add(bough(d, len, 0.05, 0.026, bark));
+    const end = d.clone().multiplyScalar(len);
+    const c = clump(0.15 + (i % 3) * 0.015, leaves);
+    c.position.copy(end).add(new THREE.Vector3(0, 0.04, 0));
+    c.rotation.y = az;
+    crown.add(c);
+    for (const side of [-1, 1]) {
+      const td = dirOf(az + side * 0.55, el + 0.2);
+      const tw = bough(td, len * 0.42, 0.024, 0.012, bark);
+      tw.position.copy(end);
+      const tc = clump(0.12 + Math.random() * 0.04, leaves);
+      tc.position.copy(end).addScaledVector(td, len * 0.42).add(new THREE.Vector3(0, 0.03, 0));
+      crown.add(tw, tc);
+    }
+    // Perching lilies (kahakaha) sitting in the crook of the limb.
+    const at = d.clone().multiplyScalar(len * 0.35);
+    for (let k = 0; k < 5; k++) {
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.07, 4), lily);
+      blade.position.copy(at).add(new THREE.Vector3(0, 0.04, 0));
+      blade.rotation.set(Math.cos(k * 1.3) * 0.6, 0, Math.sin(k * 1.3) * 0.6);
+      crown.add(blade);
+    }
+  });
+  return {root, parts: {crown}};
+}
+
+/** A broadleaf or podocarp of the forest canopy, `h` units tall. */
+export function forestTree(h: number): THREE.Group {
+  const root = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.022, h * 0.45, 6), flat(0x6b5a48, {roughness: 0.95}));
+  trunk.position.y = h * 0.225;
+  root.add(trunk);
+  const leaves = leafMat();
+  const n = 3 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < n; i++) {
+    const c = clump(h * (0.3 + Math.random() * 0.1), leaves, 0x44692f, 0x739a48);
+    const a = (i / n) * Math.PI * 2 + Math.random();
+    c.position.set(Math.cos(a) * h * 0.2, h * (0.55 + Math.random() * 0.2), Math.sin(a) * h * 0.2);
+    root.add(c);
+  }
+  return root;
+}
+
+/** A tree fern (ponga): a slim trunk and a crown of arching fronds. */
+export function treeFern(): THREE.Group {
+  const root = new THREE.Group();
+  const h = 0.18 + Math.random() * 0.1;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, h, 6), flat(0x3b2c22, {roughness: 1}));
+  trunk.position.y = h / 2;
+  root.add(trunk);
+  const frond = fin([[0, 0], [0.06, 0.022], [0.17, 0], [0.06, -0.022]], 0.002).rotateX(Math.PI / 2);
+  const mat = flat(0x6a9a3e, {side: THREE.DoubleSide, roughness: 0.8});
+  for (let k = 0; k < 9; k++) {
+    const pivot = new THREE.Group();
+    pivot.position.y = h;
+    pivot.rotation.y = (k / 9) * Math.PI * 2;
+    const m = new THREE.Mesh(frond, mat);
+    m.rotation.z = -0.35 - Math.random() * 0.2;
+    pivot.add(m);
+    root.add(pivot);
+  }
+  return root;
 }
 
 /** Kawarau-style suspension footbridge with a jump platform at mid-span. */

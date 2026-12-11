@@ -25,6 +25,14 @@
       "text": "Just down the coast, the Poor Knights Islands. A subtropical current wraps around these old volcanoes, and Jacques Cousteau counted them among the ten best dive sites in the world: arches, sea caves, and clouds of fish in a marine reserve."
     },
     {
+      "id": "tane-mahuta",
+      "title": "Tāne Mahuta",
+      "view": {"lat": -35.6, "lon": 173.53, "distance": 40, "polar": 1.0, "azimuth": 0.3},
+      "close": {"distance": 4.5, "polar": 1.2, "orbit": 0.9},
+      "scene": "tane-mahuta",
+      "text": "Across Northland, on the wild west coast, is Waipoua Forest, home of Tāne Mahuta, the Lord of the Forest. He is the largest kauri alive: fifty-one metres tall, nearly fourteen metres around, and about fifteen hundred years old. He takes his name from Tāne, god of the forest, who pushed apart the sky and the earth to let the light in. A boardwalk keeps visitors off his shallow roots, to protect him from kauri dieback."
+    },
+    {
       "id": "hobbiton",
       "title": "Hobbiton",
       "view": {"lat": -37.86, "lon": 175.68, "distance": 30, "polar": 1.05, "azimuth": 0.2},

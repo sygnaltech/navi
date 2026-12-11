@@ -12,7 +12,8 @@
 
 export type Bed =
   | 'sea' | 'surf' | 'wind' | 'lake' | 'underwater' | 'volcano' | 'geyser' | 'waterfall' | 'engine'
-  | 'rotor' | 'night' | 'meadow' | 'colony' | 'fire' | 'song' | 'clicks' | 'whistles' | 'penguins' | 'shire' | 'snow';
+  | 'rotor' | 'night' | 'meadow' | 'colony' | 'fire' | 'song' | 'clicks' | 'whistles' | 'penguins' | 'shire' | 'snow'
+  | 'forest';
 
 export type SoundEvent =
   | 'splash' | 'bigSplash' | 'blow' | 'plop' | 'bubbles' | 'breath' | 'whoosh' | 'twang' | 'cheer' | 'carve'
@@ -306,6 +307,12 @@ export class Soundscape {
         add(this.every(1.2, 3.5, () => this.chirp(out)));
         add(this.every(9.5, 9.5, () => this.whistleTune(out), 0.4));
         break;
+      case 'forest':
+        // Leaves stirring high in the canopy, tūī, and now and then a bellbird.
+        add(this.layer(out, 'pink', 'bandpass', 1100, 0.09, 0.6, 0.09, 0.5));
+        add(this.every(2.5, 6, () => this.tui(out), 0.5));
+        add(this.every(6, 12, () => this.bellbird(out), 3));
+        break;
       case 'colony':
         add(this.every(0.25, 0.9, () => this.gannetCall(out)));
         break;
@@ -408,6 +415,28 @@ export class Soundscape {
     for (let i = 0; i < 3 + Math.floor(Math.random() * 3); i++) {
       this.tone(out, {f0: notes[Math.floor(Math.random() * notes.length)], t, dur: 0.5, level: 0.05, attack: 0.005, verb: 0.4});
       t += rand(0.12, 0.3);
+    }
+  }
+
+  private tui(out: AudioNode) {
+    // Tūī: liquid bell notes run together with double clicks, a wheeze and a
+    // throaty creak, all in one phrase.
+    let t = 0;
+    const n = 3 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) {
+      const r = Math.random();
+      if (r < 0.5) {
+        const f = rand(900, 2600);
+        this.tone(out, {f0: f, f1: f * rand(0.85, 1.3), t, dur: rand(0.12, 0.35), level: 0.05, attack: 0.01, verb: 0.45});
+      } else if (r < 0.7) {
+        this.burst(out, {type: 'highpass', f0: 2500, t, attack: 0.001, dur: 0.015, level: 0.18});
+        this.burst(out, {type: 'highpass', f0: 2500, t: t + 0.06, attack: 0.001, dur: 0.015, level: 0.13});
+      } else if (r < 0.85) {
+        this.burst(out, {f0: rand(3000, 5000), q: 4, t, attack: 0.03, dur: rand(0.2, 0.35), level: 0.06});
+      } else {
+        this.tone(out, {type: 'sawtooth', f0: rand(350, 600), f1: rand(250, 400), t, dur: 0.15, level: 0.015, vibrato: [40, 60]});
+      }
+      t += rand(0.15, 0.4);
     }
   }
 

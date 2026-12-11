@@ -1595,6 +1595,139 @@ class Hobbiton extends Vignette {
   }
 }
 
+/**
+ * Tāne Mahuta: the great kauri standing clear of the Waipoua canopy, people
+ * on the boardwalk at its foot craning up at it, and a kererū circling the
+ * crown that now and then makes its display flight: a steep climb, a stall
+ * at the top and a long swooping dive.
+ */
+class TaneMahuta extends Vignette {
+  private tree = M.kauri();
+  /** Things that stand on the ground away from the trunk, re-seated each frame. */
+  private grounded: {o: THREE.Object3D; x: number; z: number; lift: number}[] = [];
+  private lookers = [0x3d6b8f, 0xb5523a].map((shirt) => M.person({shirt, legs: 0x3a3f46, hair: 0x3b2a1e}));
+  private walker = M.prepWalk(M.person({shirt: 0xd9a63a, legs: 0x4a4f58, hat: 0x2f5d3a}));
+  private bird = M.kereru();
+  private t = rand(0, 20);
+  private lastC = 0;
+
+  /** The boardwalk runs in from the south (+z) to a platform before the trunk. */
+  private static readonly DECK = 0.018;
+  private static readonly PLATFORM = 0.34;
+  private static readonly END = 1.1;
+
+  constructor(info: LifeInfo, world: LifeWorld) {
+    super(info, world, false);
+    this.group.add(this.tree.root);
+    const {DECK, PLATFORM, END} = TaneMahuta;
+    const planks = new THREE.MeshStandardMaterial({color: 0x9a7b55, roughness: 0.9});
+    const seat = (o: THREE.Object3D, x: number, z: number, lift = 0) => {
+      this.grounded.push({o, x, z, lift});
+      this.group.add(o);
+    };
+    // Boardwalk, in short sections so it follows the ground.
+    for (let z = PLATFORM + 0.08; z < END; z += 0.16) {
+      seat(new THREE.Mesh(new THREE.BoxGeometry(0.1, DECK, 0.165), planks), 0, z + 0.08, DECK / 2);
+    }
+    seat(new THREE.Mesh(new THREE.BoxGeometry(0.34, DECK, 0.16), planks), 0, PLATFORM, DECK / 2);
+    // The forest around it, kept off the boardwalk.
+    const clear = (x: number, z: number) => Math.hypot(x, z) < 0.3 || (Math.abs(x) < 0.2 && z > 0.15);
+    for (let i = 0; i < 16; i++) {
+      const a = rand(0, TAU);
+      const r = rand(0.5, 1.15);
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      if (clear(x, z)) continue;
+      const tree = M.forestTree(rand(0.3, 0.5));
+      tree.rotation.y = rand(0, TAU);
+      seat(tree, x, z);
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = rand(0, TAU);
+      const r = rand(0.28, 0.95);
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      if (clear(x, z)) continue;
+      const fern = M.treeFern();
+      fern.rotation.y = rand(0, TAU);
+      seat(fern, x, z);
+    }
+    for (const p of [...this.lookers, this.walker]) {
+      p.root.scale.setScalar(0.11);
+      this.group.add(p.root);
+    }
+    this.bird.root.scale.setScalar(0.5);
+    this.group.add(this.bird.root);
+  }
+
+  update(dt: number) {
+    this.t += dt;
+    const t = this.t;
+    const {DECK, PLATFORM, END} = TaneMahuta;
+    for (const g of this.grounded) g.o.position.set(g.x, this.groundY(g.x, g.z) + g.lift, g.z);
+    const crown = this.tree.parts.crown;
+    crown.rotation.z = Math.sin(t * 0.4) * 0.012;
+    crown.rotation.x = Math.sin(t * 0.31 + 1) * 0.01;
+
+    // Two people on the platform, looking up; one points at the crown.
+    const facing = -Math.PI / 2; // toward the trunk (-z)
+    this.lookers.forEach((p, i) => {
+      const x = i ? 0.08 : -0.08;
+      const z = PLATFORM - 0.02;
+      p.root.position.set(x, this.groundY(x, z) + DECK, z);
+      orient(p.root, facing + (i ? -0.15 : 0.15), 0);
+      (p.parts.head as THREE.Object3D).rotation.z = 0.45 + Math.sin(t * 0.3 + i * 2) * 0.12;
+      (p.parts.armR as THREE.Object3D).rotation.z = i === 0 ? 2.2 + Math.sin(t * 0.5) * 0.15 : 0;
+    });
+
+    // A third walks in along the boardwalk, stops to look, and walks out.
+    const c = t % 22;
+    const w = this.walker;
+    const near = PLATFORM + 0.1;
+    let z: number;
+    if (c < 6) {
+      z = END - (END - near) * ease(c / 6);
+      orient(w.root, facing, 0);
+      M.walk(w.parts, c * 7, 0.5);
+      (w.parts.head as THREE.Object3D).rotation.z = 0.1;
+    } else if (c < 13) {
+      z = near;
+      orient(w.root, facing, 0);
+      M.walk(w.parts, 0, 0);
+      (w.parts.head as THREE.Object3D).rotation.z = 0.55 * ease(clamp((c - 6) / 1.5, 0, 1));
+    } else {
+      const u = clamp((c - 13) / 6, 0, 1);
+      z = near + (END - near) * ease(u);
+      orient(w.root, Math.PI / 2, 0);
+      M.walk(w.parts, c * 7, u < 1 ? 0.5 : 0);
+      (w.parts.head as THREE.Object3D).rotation.z = 0.1;
+    }
+    w.root.visible = c < 19.5;
+    w.root.position.set(0.03, this.groundY(0.03, z) + DECK, z);
+
+    // The kererū: lazy circles round the crown, and every so often the
+    // display flight, steep up, a stall, and a swoop back down.
+    const k = t % 15;
+    if (this.lastC < 8 && k >= 8) this.emit('flap', 1);
+    this.lastC = k;
+    const height = (q: number) =>
+      q < 8 ? 1.05 : q < 9.6 ? 1.05 + 0.65 * ease((q - 8) / 1.6) : q < 10.2 ? 1.7 : q < 11.6 ? 1.7 - 0.65 * ease((q - 10.2) / 1.4) : 1.05;
+    const R = 0.85;
+    const speed = 0.35;
+    const a = t * speed;
+    const y = height(k) + Math.sin(t * 0.7) * 0.03;
+    const climb = (height(k + 0.05) - height(k)) / (speed * R * 0.05);
+    const b = this.bird;
+    b.root.position.set(Math.cos(a) * R, y, Math.sin(a) * R);
+    orient(b.root, a + Math.PI / 2, Math.atan(climb) * 0.9, -0.25);
+    const flap = k >= 8 && k < 9.6 ? Math.sin(t * 16) * 0.6 : k >= 9.6 && k < 10.2 ? 0.25 : k >= 10.2 && k < 11.6 ? -0.15 : Math.sin(t * 0.5) > 0.4 ? Math.sin(t * 9) * 0.45 : 0.08;
+    (b.parts.wingL as THREE.Object3D).rotation.x = flap;
+    (b.parts.wingR as THREE.Object3D).rotation.x = -flap;
+
+    this.focusLocal.set(0, 0.8, 0);
+  }
+}
+
 /** The Great Eagles, circling high over the mountains. */
 class Eagles extends Vignette {
   private birds = [M.eagle(), M.eagle(), M.eagle()];
@@ -1640,6 +1773,7 @@ export const LIFE: LifeInfo[] = [
   {id: 'cook-strait', theme: 'nz', name: 'Cook Strait', what: 'Humpback whales', blurb: 'Humpbacks pass through the strait on their winter migration north, and in spring on their way back south. Some of them breach.', lat: -41.42, lon: 174.42, beds: [S, 'song'], size: 1.6, priority: 2},
   {id: 'bay-of-islands', theme: 'nz', name: 'Bay of Islands', what: 'Bottlenose dolphins', blurb: 'Bottlenose and common dolphins are seen on most trips among the bay’s 144 islands.', lat: -35.17, lon: 174.21, beds: [S, 'whistles'], size: 0.9, priority: 3},
   {id: 'akaroa', theme: 'nz', name: 'Akaroa Harbour', what: 'Hector’s dolphins', blurb: 'The world’s smallest and rarest marine dolphin, found only in New Zealand. Look for the rounded dorsal fin.', lat: -43.89, lon: 172.98, beds: [S, 'whistles'], size: 0.8, priority: 4},
+  {id: 'tane-mahuta', theme: 'nz', name: 'Tāne Mahuta', what: 'Lord of the Forest', blurb: 'The largest living kauri: 51 metres tall, nearly 14 metres around and about 1,500 years old, in Waipoua Forest. A boardwalk keeps visitors off its shallow, fragile roots.', lat: -35.6011, lon: 173.5272, beds: ['forest'], size: 1.0, priority: 2, maxDistance: 1600},
   {id: 'marlin', theme: 'nz', name: 'Bay of Islands', what: 'Big-game fishing', blurb: 'Zane Grey made these waters famous in the 1920s: striped marlin, broadbill and kingfish off Cape Brett.', lat: -34.98, lon: 174.42, beds: [S], size: 1.0, priority: 7},
   {id: 'poor-knights', theme: 'nz', name: 'Poor Knights Islands', what: 'Scuba diving', blurb: 'Jacques Cousteau rated it one of the world’s top ten dive sites: arches, caves and subtropical fish in a marine reserve.', lat: -35.47, lon: 174.69, beds: ['underwater', S], size: 0.9, priority: 6},
   {id: 'taupo', theme: 'nz', name: 'Lake Taupō', what: 'Trout fishing', blurb: 'A crater lake from one of the largest eruptions of the last 5,000 years, now famous for trophy rainbow and brown trout.', lat: -38.8, lon: 175.9, beds: ['lake'], size: 0.9, priority: 8},
@@ -1674,6 +1808,8 @@ export function createVignette(info: LifeInfo, world: LifeWorld): Vignette {
       return new DolphinPod(info, world, true);
     case 'marlin':
       return new Marlin(info, world);
+    case 'tane-mahuta':
+      return new TaneMahuta(info, world);
     case 'poor-knights':
       return new Scuba(info, world);
     case 'taupo':
