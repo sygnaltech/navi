@@ -1,7 +1,7 @@
 {
   "name": "tournewzealand-com",
   "type": "module",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "private": true,
   "description": "www.tournewzealand.com — repo root. The site is web/, the Studio is studio/; schema/, config/, project.jsonc and migration-scripts/ are shared by both.",
   "scripts": {
@@ -41,7 +41,9 @@
     "//tour:voice": "Speaks the /explore3 tour (web/src/data/map-tour.json) into web/public/map3d/tour/ with OpenAI's speech API. Needs OPENAI_API_KEY in the shell; skips stops whose text is unchanged; --force redoes all.",
     "tour:voice": "node map-bake/tour_voice.mjs",
     "//tour:voice:edge": "The same, free, with Microsoft Edge's online neural voices (default en-US-ChristopherNeural; TOUR_EDGE_VOICE to change). Needs: pip install edge-tts. Unofficial endpoint, not licensed for commercial sites; fine for choosing a voice.",
-    "tour:voice:edge": "python map-bake/tour_voice_edge.py"
+    "tour:voice:edge": "python map-bake/tour_voice_edge.py",
+    "//sounds": "Cuts the animal field recordings for /explore3 (whales, dolphins, kiwi, hoiho, gannets, tūī, bellbird) into web/public/map3d/sounds/*.m4a. Downloads the originals once into map-bake/.cache/sounds/; needs ffmpeg. Credits: web/src/data/map-sounds.ts.",
+    "sounds": "node map-bake/sounds.mjs"
   },
   "dependencies": {
     "jsonc-parser": "^3.3.1"

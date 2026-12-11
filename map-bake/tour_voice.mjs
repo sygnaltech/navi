@@ -28,7 +28,7 @@ const FORCE = process.argv.includes('--force');
 const STYLE =
   'A warm, unhurried documentary narrator with a gentle New Zealand accent. ' +
   'Sound genuinely delighted by the places, like a well-travelled guide talking to one person. ' +
-  'Pronounce Māori names correctly and naturally (Aotearoa, Tāne Mahuta, Waipoua, Kaikōura, Ngāuruhoe, Whakaari, Pōhutu, Rakiura, tokoeka, hoiho, Kia ora, Ka kite anō). ' +
+  'Pronounce Māori names correctly and naturally (Aotearoa, Kaikōura, Ngāuruhoe, Whakaari, Pōhutu, Rakiura, tokoeka, hoiho, Kia ora, Ka kite anō). ' +
   'Leave a natural pause between sentences.';
 
 const key = process.env.OPENAI_API_KEY;

@@ -1,19 +1,25 @@
 /**
- * The map's sounds, synthesised live with WebAudio — no audio files.
+ * The map's sounds, played live with WebAudio.
  *
  * A vignette plays only while it is hovered (or tapped): an ambient BED for
  * its place (surf, wind, a waterfall, rotor chop, a volcano's rumble…) plus
  * one-shot EVENTS fired by the animation itself, so a splash is heard as the
  * dolphin re-enters the water and the blow as the whale surfaces.
  *
+ * The animals themselves — whales, dolphins, kiwi, penguins, gannets — are
+ * real field recordings (web/src/data/map-sounds.ts), fetched the first time
+ * their scene is heard and looped with a crossfade. Everything else, and any
+ * animal whose recording fails to load, is synthesised.
+ *
  * Browsers only allow sound after the visitor has clicked, tapped or pressed
  * a key on the page; `unlock()` is wired to the first such gesture.
  */
+import {SOUNDS, type SoundKey} from '../../../../data/map-sounds';
 
 export type Bed =
   | 'sea' | 'surf' | 'wind' | 'lake' | 'underwater' | 'volcano' | 'geyser' | 'waterfall' | 'engine'
-  | 'rotor' | 'night' | 'meadow' | 'colony' | 'fire' | 'song' | 'clicks' | 'whistles' | 'penguins' | 'shire' | 'snow'
-  | 'forest';
+  | 'rotor' | 'night' | 'meadow' | 'fire' | 'shire' | 'snow' | 'forest'
+  | SoundKey;
 
 export type SoundEvent =
   | 'splash' | 'bigSplash' | 'blow' | 'plop' | 'bubbles' | 'breath' | 'whoosh' | 'twang' | 'cheer' | 'carve'
@@ -29,6 +35,7 @@ export class Soundscape {
   private verb!: ConvolverNode;
   private noise: Record<'white' | 'pink' | 'brown', AudioBuffer> | null = null;
   private current: {id: string; gain: GainNode; stops: Stop[]} | null = null;
+  private recordings = new Map<SoundKey, Promise<AudioBuffer | null>>();
   enabled = true;
 
   get ready() {
@@ -193,6 +200,88 @@ export class Soundscape {
     };
   }
 
+  // ── recordings ───────────────────────────────────────────────────────
+
+  /** Fetch and decode a recording once; null if it cannot be had. */
+  private load(key: SoundKey) {
+    let p = this.recordings.get(key);
+    if (!p) {
+      const s = SOUNDS[key];
+      p = s
+        ? fetch(`/map3d/sounds/${s.file}`)
+            .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`))))
+            .then((b) => this.ctx!.decodeAudioData(b))
+            .catch(() => null)
+        : Promise.resolve(null);
+      this.recordings.set(key, p);
+    }
+    return p;
+  }
+
+  /**
+   * Play a recording without end: each pass starts before the last one ends
+   * and the two crossfade, so any clip loops without a seam or a click. Each
+   * pass starts at a random point, so the loop never falls into a cycle.
+   * With `gap`, the whole clip plays as a call, then a random silence.
+   */
+  private loopBuffer(buf: AudioBuffer, out: AudioNode, level: number, gap?: [number, number]): Stop {
+    const ctx = this.ctx!;
+    const g = ctx.createGain();
+    g.gain.value = level;
+    g.connect(out);
+    // Codecs pad a few ms of silence at either end; keep clear of it.
+    const trim = Math.min(0.06, buf.duration / 20);
+    const len = buf.duration - trim * 2;
+    const fade = gap ? Math.min(0.15, len / 10) : Math.min(2.5, len / 4);
+    const live = new Set<AudioBufferSourceNode>();
+    let alive = true;
+    let timer = 0;
+    let at = ctx.currentTime + 0.03;
+    const pass = () => {
+      if (!alive) return;
+      const skip = gap ? 0 : rand(0, len * 0.5);
+      const dur = len - skip;
+      const s = ctx.createBufferSource();
+      s.buffer = buf;
+      const e = ctx.createGain();
+      e.gain.setValueAtTime(0, at);
+      e.gain.linearRampToValueAtTime(1, at + fade);
+      e.gain.setValueAtTime(1, at + dur - fade);
+      e.gain.linearRampToValueAtTime(0, at + dur);
+      s.connect(e).connect(g);
+      s.start(at, trim + skip, dur);
+      live.add(s);
+      s.onended = () => {
+        live.delete(s);
+        e.disconnect();
+      };
+      at += gap ? dur + rand(gap[0], gap[1]) : dur - fade;
+      timer = window.setTimeout(pass, Math.max(0, (at - ctx.currentTime - 1) * 1000));
+    };
+    pass();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      live.forEach((s) => s.stop());
+      g.disconnect();
+    };
+  }
+
+  /** A recording as a bed, with a synthesised stand-in if it fails to load. */
+  private recording(key: SoundKey, out: AudioNode, fallback?: () => Stop, level = 1): Stop {
+    let stop: Stop | null = null;
+    let alive = true;
+    void this.load(key).then((buf) => {
+      if (!alive) return;
+      const s = SOUNDS[key];
+      stop = buf ? this.loopBuffer(buf, out, (s?.level ?? 1) * level, s?.gap) : (fallback?.() ?? null);
+    });
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  }
+
   /** A tone with an envelope and an optional pitch glide. */
   tone(out: AudioNode, o: {type?: OscillatorType; f0: number; f1?: number; t?: number; dur: number; level: number; attack?: number; vibrato?: [number, number]; verb?: number}) {
     const ctx = this.ctx!;
@@ -270,7 +359,7 @@ export class Soundscape {
         break;
       case 'lake':
         add(this.layer(out, 'brown', 'lowpass', 380, 0.35, 0.4, 0.4));
-        add(this.every(2.5, 6, () => this.bellbird(out)));
+        add(this.recording('bellbird', out, () => this.every(2.5, 6, () => this.bellbird(out)), 0.5));
         break;
       case 'underwater':
         add(this.layer(out, 'brown', 'lowpass', 260, 0.9, 0.3, 0.07));
@@ -296,7 +385,6 @@ export class Soundscape {
       case 'night':
         add(this.layer(out, 'pink', 'bandpass', 400, 0.12, 0.5, 0.07));
         add(this.crickets(out));
-        add(this.every(5, 9, () => this.kiwiCall(out), 0.6));
         break;
       case 'meadow':
         add(this.layer(out, 'pink', 'bandpass', 450, 0.14, 0.5, 0.06));
@@ -308,30 +396,44 @@ export class Soundscape {
         add(this.every(9.5, 9.5, () => this.whistleTune(out), 0.4));
         break;
       case 'forest':
-        // Leaves stirring high in the canopy, tūī, and now and then a bellbird.
+        // Leaves stirring high in the canopy, tūī, and under them a bellbird.
         add(this.layer(out, 'pink', 'bandpass', 1100, 0.09, 0.6, 0.09, 0.5));
-        add(this.every(2.5, 6, () => this.tui(out), 0.5));
-        add(this.every(6, 12, () => this.bellbird(out), 3));
+        add(this.recording('tui', out, () => this.every(2.5, 6, () => this.tui(out), 0.5)));
+        add(this.recording('bellbird', out, () => this.every(6, 12, () => this.bellbird(out), 3), 0.45));
         break;
-      case 'colony':
-        add(this.every(0.25, 0.9, () => this.gannetCall(out)));
+      // ── the animals: recordings, each with a synthesised stand-in ──
+      case 'sperm-whale':
+        add(this.recording(name, out, () => this.every(4, 8, () => this.clickTrain(out), 0.4)));
         break;
-      case 'penguins':
-        add(this.every(2.5, 6, () => this.penguinCall(out), 0.5));
+      case 'humpback':
+        add(this.recording(name, out, () => this.every(3.5, 7, () => this.whaleSong(out), 0.3)));
+        break;
+      case 'dolphins':
+        add(
+          this.recording(name, out, () => {
+            const a = this.every(0.6, 2.2, () => this.dolphinWhistle(out));
+            const b = this.every(3, 6, () => this.clickTrain(out, 0.25), 1);
+            return () => (a(), b());
+          }),
+        );
+        break;
+      case 'kiwi':
+        add(this.recording(name, out, () => this.every(5, 9, () => this.kiwiCall(out), 0.6)));
+        break;
+      case 'hoiho':
+        add(this.recording(name, out, () => this.every(2.5, 6, () => this.penguinCall(out), 0.5)));
+        break;
+      case 'gannets':
+        add(this.recording(name, out, () => this.every(0.25, 0.9, () => this.gannetCall(out))));
+        break;
+      case 'albatross':
+      case 'tui':
+      case 'bellbird':
+        add(this.recording(name, out));
         break;
       case 'fire':
         add(this.layer(out, 'brown', 'lowpass', 60, 1.5, 0.5, 0.15));
         add(this.every(0.04, 0.25, () => this.burst(out, {type: 'highpass', f0: rand(1500, 5000), attack: 0.002, dur: rand(0.02, 0.07), level: rand(0.05, 0.25)})));
-        break;
-      case 'song':
-        add(this.every(3.5, 7, () => this.whaleSong(out), 0.3));
-        break;
-      case 'clicks':
-        add(this.every(4, 8, () => this.clickTrain(out), 0.4));
-        break;
-      case 'whistles':
-        add(this.every(0.6, 2.2, () => this.dolphinWhistle(out)));
-        add(this.every(3, 6, () => this.clickTrain(out, 0.25), 1));
         break;
     }
     return () => stops.forEach((s) => s());
