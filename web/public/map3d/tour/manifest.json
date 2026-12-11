@@ -1,0 +1,63 @@
+{
+  "model": "edge-neural",
+  "voice": "en-US-ChristopherNeural",
+  "rate": "-6%",
+  "stops": {
+    "welcome": {
+      "file": "welcome.mp3",
+      "hash": "0479a8ce7fc12cc3"
+    },
+    "bay-of-islands": {
+      "file": "bay-of-islands.mp3",
+      "hash": "e8b88399af976ff8"
+    },
+    "poor-knights": {
+      "file": "poor-knights.mp3",
+      "hash": "7c6cb4771dfd5f95"
+    },
+    "hobbiton": {
+      "file": "hobbiton.mp3",
+      "hash": "1022f9116e1b1ea2"
+    },
+    "rotorua": {
+      "file": "rotorua.mp3",
+      "hash": "799b3af43b41cfa8"
+    },
+    "tongariro": {
+      "file": "tongariro.mp3",
+      "hash": "1bed03308e49623b"
+    },
+    "great-walks": {
+      "file": "great-walks.mp3",
+      "hash": "9cbbbc484098d473"
+    },
+    "kaikoura": {
+      "file": "kaikoura.mp3",
+      "hash": "de12c1214a15141e"
+    },
+    "glaciers": {
+      "file": "glaciers.mp3",
+      "hash": "bd2988dc0725a3dc"
+    },
+    "queenstown": {
+      "file": "queenstown.mp3",
+      "hash": "e09d5c06412229c2"
+    },
+    "fiordland": {
+      "file": "fiordland.mp3",
+      "hash": "da8a8fb1ef538f29"
+    },
+    "otago": {
+      "file": "otago.mp3",
+      "hash": "2b77daba00e896f5"
+    },
+    "rakiura": {
+      "file": "rakiura.mp3",
+      "hash": "0946248d14164ccc"
+    },
+    "farewell": {
+      "file": "farewell.mp3",
+      "hash": "22b7c7be91edebf8"
+    }
+  }
+}
