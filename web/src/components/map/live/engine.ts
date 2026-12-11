@@ -3,7 +3,8 @@
  *
  * Terrain: 64 km chunks at five levels of detail over a 250 m heightmap
  * (map-bake/export_live.py), shaded in shaders.ts from data — no imagery.
- * Around it, an ocean and sky that run to the horizon. On it, vignettes
+ * Around it, an ocean and sky that run to the horizon, and islands too small
+ * for the heightmap from their own finer data (islands.ts). On it, vignettes
  * (life/vignettes.ts): whales, dolphins, birds, volcanoes and people, each
  * with a synthesised soundscape heard while it is hovered.
  *
@@ -17,6 +18,7 @@ import {HEIGHT, RES, WIDTH, toPixel} from '../../../lib/map/grid';
 import type {Place, ThemeId} from '../../../data/map-places';
 import type {MapPayload} from '../../../lib/map/places';
 import {chipsHtml, esc, niceDistance, popupHtml, svg} from '../ui';
+import {deepenAround, islandPatches, loadIslands, type IslandPatch} from './islands';
 import {oceanFragment, oceanVertex, skyFragment, skyVertex, terrainFragment, terrainVertex} from './shaders';
 import {Soundscape} from './life/audio';
 import {Particles} from './life/particles';
@@ -88,7 +90,7 @@ function halfMips(data: Float32Array, w: number, h: number) {
   return levels;
 }
 
-async function loadTerrain(maxAniso: number, small: boolean) {
+async function loadTerrain(maxAniso: number, small: boolean, islands: IslandPatch[]) {
   const [hm, cv, ex, sky] = await Promise.all([
     loadPixels(`${DATA}/${small ? 'height-lo' : 'height'}.webp`),
     loadPixels(`${DATA}/cover.webp`),
@@ -107,6 +109,7 @@ async function loadTerrain(maxAniso: number, small: boolean) {
       heights[dst + x] = hm.px[s] * 256 + hm.px[s + 1] - 8000;
     }
   }
+  deepenAround(islands, heights, w, h);
   const cw = cv.w;
   const ch = cv.h;
   const cover = new Uint8Array(cw * ch * 4);
@@ -262,8 +265,9 @@ export async function mountLiveMap(root: HTMLElement) {
 
   const small = window.matchMedia('(max-width: 760px), (pointer: coarse)').matches;
   let terrain: Awaited<ReturnType<typeof loadTerrain>>;
+  const islandList = await islandPatches();
   try {
-    terrain = await loadTerrain(renderer.capabilities.getMaxAnisotropy(), small);
+    terrain = await loadTerrain(renderer.capabilities.getMaxAnisotropy(), small, islandList);
   } catch (err) {
     loading.innerHTML = '<span>The terrain data could not be loaded. <a href="/explore">Open the 2D map</a>.</span>';
     console.error(err);
@@ -328,6 +332,20 @@ export async function mountLiveMap(root: HTMLElement) {
   ocean.renderOrder = -1;
   ocean.frustumCulled = false;
   scene.add(ocean);
+
+  // Islands the 250 m heightmap loses (the Poor Knights), from their own 15 m
+  // data. Without them the map is only missing those islands, so a failure
+  // here is logged rather than fatal.
+  let islandHeight: (x: number, z: number) => number | null = () => null;
+  try {
+    const islands = await loadIslands(islandList, uniforms);
+    scene.add(islands.group);
+    islandHeight = islands.heightAt;
+  } catch (err) {
+    console.error(err);
+  }
+  /** Height in metres at world km: the islands where there are any, else the terrain. */
+  const heightAt = (x: number, z: number) => islandHeight(x, z) ?? terrain.heightAt(x, z);
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(1, 32, 16),
     new THREE.ShaderMaterial({vertexShader: skyVertex, fragmentShader: skyFragment, uniforms, side: THREE.BackSide, depthWrite: false, depthTest: false}),
@@ -561,7 +579,7 @@ export async function mountLiveMap(root: HTMLElement) {
   const sound = new Soundscape();
   sound.enabled = localStorage.getItem('nzx-sound') !== 'off';
   const world: LifeWorld = {
-    height: terrain.heightAt,
+    height: heightAt,
     isLake: terrain.isLake,
     toWorld,
     get exag() {
@@ -816,7 +834,7 @@ export async function mountLiveMap(root: HTMLElement) {
 
     for (const pin of pins) {
       const show = pin.place.theme === theme && !hidden[theme].has(pin.place.category);
-      if (show) pin.pos.y = (Math.max(terrain.heightAt(pin.pos.x, pin.pos.z), 0) * exag) / 1000 + 0.2;
+      if (show) pin.pos.y = (Math.max(heightAt(pin.pos.x, pin.pos.z), 0) * exag) / 1000 + 0.2;
       const vis = show && project(pin.pos, scr);
       pin.el.style.display = vis ? '' : 'none';
       if (vis) pin.el.style.transform = `translate3d(${scr.x - pin.half}px, ${scr.y - pin.half}px, 0)`;
@@ -869,7 +887,7 @@ export async function mountLiveMap(root: HTMLElement) {
    */
   /** World y of the ground or sea surface at world km. */
   function groundY(x: number, z: number) {
-    return (Math.max(terrain.heightAt(x, z), 0) * uniforms.uExag.value) / 1000;
+    return (Math.max(heightAt(x, z), 0) * uniforms.uExag.value) / 1000;
   }
 
   function runShot(now: number, dt: number) {

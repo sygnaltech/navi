@@ -1,0 +1,12 @@
+[
+  {
+    "id": "poor-knights",
+    "name": "Poor Knights Islands",
+    "file": "poor-knights.png",
+    "west": 1757070.0,
+    "north": 6076365.0,
+    "cell": 15.0,
+    "width": 105,
+    "height": 362
+  }
+]

@@ -19,10 +19,10 @@
     {
       "id": "poor-knights",
       "title": "Poor Knights Islands",
-      "view": {"lat": -35.47, "lon": 174.71, "distance": 60, "polar": 1.0, "azimuth": -0.3},
-      "close": {"distance": 9, "polar": 1.2, "orbit": 0.9},
+      "view": {"lat": -35.468, "lon": 174.735, "distance": 60, "polar": 1.0, "azimuth": -0.3},
+      "close": {"distance": 8, "polar": 1.15, "orbit": 0.9},
       "scene": "poor-knights",
-      "text": "Just down the coast, the Poor Knights Islands. A subtropical current wraps around these old volcanoes, and Jacques Cousteau counted them among the ten best dive sites in the world: arches, sea caves, and clouds of fish in a marine reserve."
+      "text": "Just down the coast, the Poor Knights Islands: the sheer remains of an ancient volcano, worn down by the sea. A subtropical current wraps around them, and Jacques Cousteau counted them among the ten best dive sites in the world: arches, sea caves, and clouds of fish in a marine reserve."
     },
     {
       "id": "tane-mahuta",

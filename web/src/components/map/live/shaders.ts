@@ -443,6 +443,101 @@ void main() {
 }
 `;
 
+/**
+ * Islands too small for the 250 m heightmap (live/islands.ts): their own
+ * 15 m grid, lit and graded like the terrain. Each vertex carries its height
+ * in metres and its gradient; where the land meets the sea the grid drops
+ * below sea level, so the coast is a cliff the terrain's sea surface cuts.
+ */
+export const islandVertex = /* glsl */ `
+uniform float uExag;
+attribute float aH;     // metres above sea level (negative at the cliff foot)
+attribute vec2 aGrad;   // dh/dx, dh/dz in metres per metre; x east, z south
+varying vec3 vWorld;
+varying float vH;
+varying vec2 vGrad;
+void main() {
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  world.y = aH * uExag * 0.001;
+  vWorld = world.xyz;
+  vH = aH;
+  vGrad = aGrad;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}
+`;
+
+export const islandFragment = /* glsl */ `
+${common}
+uniform float uExag;
+varying vec3 vWorld;
+varying float vH;
+varying vec2 vGrad;
+
+vec3 normalFrom(vec2 g, float e) { return normalize(vec3(-g.x * e, 1.0, -g.y * e)); }
+
+float inkLine(float v, float width) {
+  float d = abs(fract(v - 0.5) - 0.5) / max(fwidth(v), 1e-5);
+  return 1.0 - clamp(d - width + 0.5, 0.0, 1.0);
+}
+
+void main() {
+  vec2 wp = vWorld.xz;
+  float h = vH;
+  vec2 g = vGrad;
+  float dist = length(vWorld - cameraPosition);
+  float slope = degrees(atan(length(g)));
+
+  // ── New Zealand: forest over the tops, pale rock on the cliffs ──
+  float n2 = fbm(wp * 2.2);
+  float n3 = vnoise(wp * 9.0);
+  float n4 = vnoise(wp * 45.0);
+  // Coastal forest, pōhutukawa crowns standing out olive among it.
+  vec3 forest = mix(vec3(0.06, 0.17, 0.05), vec3(0.12, 0.25, 0.08), n2 * 0.5 + n4 * 0.5);
+  forest = mix(forest, vec3(0.20, 0.27, 0.11), smoothstep(0.62, 0.85, vnoise(wp * 70.0)) * 0.5);
+  // The cliffs: grey-buff volcanic rock, dark-streaked, with orange lichen.
+  vec3 rock = mix(vec3(0.36, 0.34, 0.31), vec3(0.55, 0.52, 0.46), n3 * 0.6 + n4 * 0.4);
+  rock *= 0.8 + 0.25 * vnoise(wp * vec2(140.0, 20.0));
+  rock = mix(rock, vec3(0.62, 0.44, 0.24), smoothstep(0.6, 0.8, vnoise(wp * vec2(30.0, 90.0) + 3.1)) * 0.3);
+  float cliff = smoothstep(40.0, 58.0, slope + (n4 - 0.5) * 10.0);
+  vec3 c = mix(forest, rock, cliff);
+  // The wave-washed foot of the cliffs, bleached pale.
+  c = mix(c, vec3(0.70, 0.68, 0.62), (1.0 - smoothstep(2.0, 9.0, h)) * 0.5);
+  vec3 albedo = lin(c);
+
+  vec3 n = normalFrom(g, uExag);
+  // Canopy and rock texture below the grid, faded out before it can alias.
+  float near = 1.0 - smoothstep(4.0, 40.0, dist);
+  float e = 0.05;
+  vec2 q = wp * 55.0;
+  vec2 gd = vec2(fbm(q + vec2(e, 0.0)) - fbm(q - vec2(e, 0.0)), fbm(q + vec2(0.0, e)) - fbm(q - vec2(0.0, e)));
+  n = normalize(n + vec3(gd.x, 0.0, gd.y) * near * (0.5 + 0.8 * cliff));
+
+  float diffuse = max(dot(n, uSun), 0.0);
+  vec3 sunLight = vec3(1.0, 0.93, 0.80) * 3.1;
+  vec3 skyLight = lin(vec3(0.55, 0.70, 0.95)) * 1.05 * (0.6 + 0.4 * n.y);
+  vec3 fillDir = normalize(vec3(-uSun.x, 0.55, -uSun.z));
+  float fill = max(dot(n, fillDir), 0.0);
+  vec3 nz = albedo * (sunLight * diffuse + skyLight * 0.85 + lin(vec3(0.42, 0.52, 0.72)) * 0.55 * fill);
+  // Swell breaking white against the foot of the cliffs.
+  float wash = vnoise(wp * 40.0 + vec2(uTime * 0.6, 0.0)) * vnoise(wp * 90.0 - uTime * 0.5);
+  float foam = (1.0 - smoothstep(0.0, 5.0, h)) * smoothstep(0.15, 0.45, wash) * (1.0 - smoothstep(10.0, 60.0, dist));
+  nz = mix(nz, lin(vec3(0.95, 0.97, 0.98)) * (0.6 + 0.6 * max(uSun.y, 0.0)), foam * 0.8);
+
+  // ── Middle-earth: parchment, shaded in ink, the coast ruled ──
+  vec3 paper = paperColour(wp);
+  vec3 ink = vec3(0.20, 0.14, 0.09);
+  float lit = clamp(dot(normalFrom(g, 2.6), normalize(vec3(-0.55, 0.75, -0.45))) / 0.75, 0.0, 1.25);
+  vec3 me = mix(paper * 1.03, ink * 1.5, clamp(1.0 - lit, 0.0, 1.0) * 0.55);
+  me = mix(me, ink, inkLine(h / 50.0, 0.8) * 0.28 * step(4.0, h));
+  me = mix(me, ink, (1.0 - smoothstep(1.0, 6.0, h)) * 0.9);
+
+  vec3 col = mix(nz, lin(me), uTheme);
+  col = grade(aerial(col, vWorld));
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}
+`;
+
 /** The sea beyond the data, out to the horizon. */
 export const oceanVertex = /* glsl */ `
 varying vec3 vWorld;
