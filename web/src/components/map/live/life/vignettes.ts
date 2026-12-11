@@ -45,6 +45,14 @@ export type LifeInfo = {
   priority: number;
   /** Hidden when the camera is further than this (km); for small, earthbound scenes. */
   maxDistance?: number;
+  /**
+   * How the scene's world size follows the camera distance: size ∝ distance^grow.
+   * The default (0.92) keeps a scene near-constant on screen, so it shrinks
+   * against the land as you fly in. Landmarks whose point is their size (a
+   * giant tree, a hobbit hole) use less: smaller from afar, larger up close,
+   * the same as before at 4.5 km.
+   */
+  grow?: number;
 };
 
 const TAU = Math.PI * 2;
@@ -733,45 +741,6 @@ class Gannets extends Vignette {
   }
 }
 
-/** Royal albatross: long, banking glides over the swell, rarely a wingbeat. */
-class Albatross extends Vignette {
-  private birds = [M.albatross(), M.albatross()];
-  private last: THREE.Vector3[] = [new THREE.Vector3(), new THREE.Vector3()];
-
-  constructor(info: LifeInfo, world: LifeWorld) {
-    super(info, world, true);
-    for (const b of this.birds) {
-      b.root.scale.setScalar(0.6);
-      this.group.add(b.root);
-    }
-  }
-
-  update(dt: number, t: number) {
-    this.birds.forEach((b, i) => {
-      const w = 0.32 + i * 0.05;
-      const p = t * w + i * 2.1;
-      const x = Math.cos(p) * (1.3 - i * 0.3);
-      const z = Math.sin(2 * p) * 0.55 + i * 0.2;
-      const y = 0.18 + 0.32 * (0.5 + 0.5 * Math.sin(2 * p + 1));
-      const pos = new THREE.Vector3(x, y, z);
-      const vel = pos.clone().sub(this.last[i]);
-      this.last[i].copy(pos);
-      const heading = Math.atan2(vel.z, vel.x);
-      // Bank with the turn: the cross product of successive velocities.
-      const prev = b.root.userData.vel as THREE.Vector3 | undefined;
-      const turn = prev ? (prev.x * vel.z - prev.z * vel.x) / Math.max(dt * dt, 1e-6) : 0;
-      b.root.userData.vel = vel;
-      const roll = clamp(turn * 0.8, -1.0, 1.0);
-      b.root.position.copy(pos);
-      orient(b.root, heading, Math.atan2(vel.y, Math.hypot(vel.x, vel.z)) * 0.7, (b.root.userData.roll = THREE.MathUtils.lerp(b.root.userData.roll ?? 0, -roll, 0.08)));
-      const flap = Math.max(0, Math.sin(t * 0.25 + i)) > 0.97 ? Math.sin(t * 6) * 0.4 : Math.sin(t * 1.3 + i) * 0.04;
-      (b.parts.wingL as THREE.Object3D).rotation.x = flap;
-      (b.parts.wingR as THREE.Object3D).rotation.x = -flap;
-      if (i === 0) this.focusLocal.copy(pos);
-    });
-  }
-}
-
 /** Surf rolling into a point break, a surfer riding the face of the set. */
 class Surf extends Vignette {
   private waves: {mesh: THREE.Mesh; d: number; along: number; life: number}[] = [];
@@ -962,17 +931,29 @@ class Geyser extends Vignette {
   }
 }
 
-/** Milford Sound: a cruise boat down the fiord past a falling ribbon of water. */
+/** One waterfall: a path from its lip down the cliff to the water, in world km and metres. */
+type Fall = {path: {x: number; z: number; h: number}[]; mesh: THREE.Mesh};
+
+/**
+ * Milford Sound: a cruise boat down the fiord, past waterfalls pouring off
+ * the walls on both sides.
+ *
+ * The falls are found on the real terrain: along the fiord, wherever a wall
+ * climbs steeply from the water, one drops from a lip a few hundred metres
+ * up. They are drawn at true size (not enlarged like the boat): ribbons of
+ * white water that follow the cliff down, with mist where they land.
+ */
 class Milford extends Vignette {
   private boat = M.boat({length: 1.0, beam: 0.3, hull: 0xf4f4f2, deck: 0xdcd6c8, cabin: 0xf9f9f9, stripe: 0x0e5aa7});
-  private fall = new Particles(500, 'spray');
-  private mist = new Particles(160, 'steam');
+  private mist = new Particles(360, 'steam');
   private wake = new Particles(260, 'foam');
   private route: THREE.Vector3[];
-  private fallTop: {x: number; z: number};
+  private falls: Fall[] = [];
+  /** Holds the falls in world units, whatever the scene's scale. */
+  private fixed = new THREE.Group();
+  private water: THREE.CanvasTexture;
   private u = 0;
   private dirSign = 1;
-  private rate = new Rate();
   private rate2 = new Rate();
   private rate3 = new Rate();
   private tmp = new THREE.Vector3();
@@ -983,14 +964,119 @@ class Milford extends Vignette {
       const p = world.toWorld(lat, lon);
       return new THREE.Vector3(p.x, 0, p.z);
     });
-    this.fallTop = world.toWorld(fallAt[0], fallAt[1]);
     this.boat.scale.setScalar(0.55);
-    this.fall.gravity = 2.0;
-    this.fall.floor = 0;
     this.mist.drag = 0.6;
-    this.mist.opacity = 0.55;
+    this.mist.opacity = 0.6;
     this.wake.drag = 1.5;
-    this.group.add(this.boat, this.fall.points, this.mist.points, this.wake.points);
+    // Falling water: bright streaks on a translucent white, scrolled downward.
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 256;
+    const g = c.getContext('2d')!;
+    g.fillStyle = 'rgba(235,244,250,0.55)';
+    g.fillRect(0, 0, 64, 256);
+    for (let i = 0; i < 90; i++) {
+      g.fillStyle = `rgba(255,255,255,${0.4 + Math.random() * 0.6})`;
+      g.fillRect(Math.random() * 64, Math.random() * 256, 1 + Math.random() * 3, 12 + Math.random() * 60);
+    }
+    this.water = new THREE.CanvasTexture(c);
+    this.water.wrapS = this.water.wrapT = THREE.RepeatWrapping;
+    const mat = new THREE.MeshBasicMaterial({map: this.water, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false});
+    const fallTop = world.toWorld(fallAt[0], fallAt[1]);
+    for (const path of this.findFalls(fallTop)) {
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+      mesh.frustumCulled = false;
+      this.fixed.add(mesh);
+      this.falls.push({path, mesh});
+    }
+    this.group.add(this.boat, this.mist.points, this.wake.points, this.fixed);
+  }
+
+  /**
+   * Walk the fiord; at each step look out either side for the wall. Where
+   * the land climbs from the shore to a lip within a few hundred metres, a
+   * fall can pour off it. Keep the steepest, spread along the fiord, and
+   * always the known one (Stirling Falls).
+   */
+  private findFalls(known: {x: number; z: number}) {
+    const h = (x: number, z: number) => this.world.height(x, z);
+    const found: {path: Fall['path']; steep: number}[] = [];
+    const p = new THREE.Vector3();
+    const q = new THREE.Vector3();
+    for (let k = 0; k <= 60; k++) {
+      const u = k / 60;
+      this.at(u, p);
+      this.at(Math.min(1, u + 0.01), q);
+      const dir = Math.atan2(q.z - p.z, q.x - p.x);
+      for (const side of [1, -1]) {
+        const nx = Math.cos(dir + (side * Math.PI) / 2);
+        const nz = Math.sin(dir + (side * Math.PI) / 2);
+        const lip = 280 + ((k * 7919 + (side > 0 ? 3 : 0)) % 9) * 40; // a spread of heights, steady from load to load
+        let shore = -1;
+        for (let d = 0.05; d < 2.5; d += 0.025) {
+          const hh = h(p.x + nx * d, p.z + nz * d);
+          if (shore < 0 && hh > 2) shore = d;
+          if (shore >= 0 && hh >= lip) {
+            if (d - shore > 0.9) break; // not a wall
+            const path: Fall['path'] = [];
+            for (let s = 0; s <= 14; s++) {
+              const dd = d - (s / 14) * (d - shore + 0.04);
+              const x = p.x + nx * dd;
+              const z = p.z + nz * dd;
+              path.push({x, z, h: Math.max(h(x, z), 0)});
+            }
+            found.push({path, steep: lip / (d - shore + 0.05)});
+            break;
+          }
+        }
+      }
+    }
+    found.sort((a, b) => b.steep - a.steep);
+    const keep: Fall['path'][] = [];
+    // Stirling Falls first: march from its lip to the nearest water.
+    let best: Fall['path'] | null = null;
+    let bestD = Infinity;
+    for (const f of found) {
+      const d = Math.hypot(f.path[0].x - known.x, f.path[0].z - known.z);
+      if (d < bestD) [bestD, best] = [d, f.path];
+    }
+    if (best && bestD < 1.5) keep.push(best);
+    for (const f of found) {
+      if (keep.length >= 11) break;
+      if (keep.every((o) => Math.hypot(o[0].x - f.path[0].x, o[0].z - f.path[0].z) > 0.9)) keep.push(f.path);
+    }
+    return keep;
+  }
+
+  /** Rebuild a fall's ribbon for the current relief setting: about 130 m wide at the foot, a hair off the rock. */
+  private shape(f: Fall) {
+    const exag = this.world.exag / 1000;
+    const pts = f.path;
+    const pos = new Float32Array(pts.length * 2 * 3);
+    const uv = new Float32Array(pts.length * 2 * 2);
+    const out = {x: pts[pts.length - 1].x - pts[0].x, z: pts[pts.length - 1].z - pts[0].z};
+    const len = Math.hypot(out.x, out.z) || 1;
+    // Across the fall (along the cliff), and out from it (toward the water).
+    const ax = -out.z / len;
+    const az = out.x / len;
+    const ox = out.x / len;
+    const oz = out.z / len;
+    // Wider than life, as everything here is: a real one would be a hair at this range.
+    const half = 0.065;
+    for (let i = 0; i < pts.length; i++) {
+      const s = pts[i];
+      const w = half * (0.55 + 0.45 * (i / (pts.length - 1)));
+      const y = Math.max(s.h * exag, 0) + 0.004;
+      pos.set([s.x - ax * w + ox * 0.01, y, s.z - az * w + oz * 0.01, s.x + ax * w + ox * 0.01, y, s.z + az * w + oz * 0.01], i * 6);
+      uv.set([0, i / 3, 1, i / 3], i * 4);
+    }
+    const idx: number[] = [];
+    for (let i = 0; i < pts.length - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    const g = f.mesh.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.userData.exag = this.world.exag;
   }
 
   private at(u: number, out: THREE.Vector3) {
@@ -1017,15 +1103,19 @@ class Milford extends Vignette {
       const bz = this.tmp.z - Math.sin(heading) * 0.28;
       this.wake.emit(bx + rand(-0.04, 0.04), 0.003, bz + rand(-0.04, 0.04), -Math.cos(heading) * 0.05 + rand(-0.04, 0.04), 0, -Math.sin(heading) * 0.05 + rand(-0.04, 0.04), rand(0.015, 0.03), rand(1.5, 2.8), 1.5);
     }
-    // The waterfall, from the clifftop to the fiord.
-    const top = this.local(this.fallTop.x, this.fallTop.z, new THREE.Vector3());
-    const h = this.world.height(this.fallTop.x, this.fallTop.z);
-    const topY = (Math.max(h, 0) * this.world.exag) / 1000 / this.s;
-    const lip = Math.max(topY, 0.6);
-    for (let k = this.rate.take(150, dt); k > 0; k--) this.fall.emit(top.x + rand(-0.02, 0.02), lip, top.z + rand(-0.02, 0.02), rand(-0.03, 0.03) + 0.05, rand(-0.05, 0.05), rand(-0.03, 0.03), rand(0.012, 0.025), 3);
-    for (let k = this.rate2.take(10, dt); k > 0; k--) this.mist.emit(top.x + rand(-0.06, 0.06), 0.03, top.z + rand(-0.06, 0.06), rand(-0.05, 0.05), rand(0.05, 0.15), rand(-0.05, 0.05), rand(0.06, 0.12), rand(2, 3.5), 3);
+    // The falls, in world units: undo the scene's scale and position.
+    this.fixed.scale.setScalar(1 / this.s);
+    this.fixed.position.set(-this.anchor.x / this.s, -this.baseY / this.s, -this.anchor.z / this.s);
+    this.water.offset.y += dt * 1.6;
+    const foot = new THREE.Vector3();
+    for (const f of this.falls) {
+      if (f.mesh.geometry.userData.exag !== this.world.exag) this.shape(f);
+      // Mist where each one lands.
+      const end = f.path[f.path.length - 1];
+      this.local(end.x, end.z, foot);
+      for (let k = this.rate2.take(5, dt); k > 0; k--) this.mist.emit(foot.x + rand(-0.03, 0.03), 0.02, foot.z + rand(-0.03, 0.03), rand(-0.04, 0.04), rand(0.04, 0.1), rand(-0.04, 0.04), rand(0.03, 0.07), rand(1.5, 3), 3);
+    }
     this.focusLocal.copy(this.tmp);
-    this.fall.update(dt, this.s);
     this.mist.update(dt, this.s);
     this.wake.update(dt, this.s);
   }
@@ -1450,14 +1540,14 @@ class Penguins extends Vignette {
   private spray = new Particles(80, 'spray');
   private land: {x: number; z: number};
 
-  constructor(info: LifeInfo, world: LifeWorld) {
+  constructor(info: LifeInfo, world: LifeWorld, count = 4) {
     super(info, world, true);
     this.land = this.towardLand();
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < count; i++) {
       const j = M.penguin();
       j.root.scale.setScalar(0.32);
       this.group.add(j.root);
-      this.birds.push({j, u: i / 4, speed: rand(0.045, 0.06), lane: rand(-0.25, 0.25), preen: rand(0, TAU)});
+      this.birds.push({j, u: i / count, speed: rand(0.045, 0.06), lane: rand(-0.25, 0.25), preen: rand(0, TAU)});
     }
     this.spray.gravity = 2.4;
     this.spray.floor = -0.02;
@@ -1500,52 +1590,106 @@ class Penguins extends Vignette {
   }
 }
 
-/** A brown kiwi foraging: trotting, stopping, probing the leaf litter. */
+/**
+ * Royal albatross: long, banking glides over the swell, rarely a wingbeat.
+ * Below them, yellow-eyed penguins coming ashore (the Penguins scene): the
+ * Otago Peninsula is the hoiho's best-known home as well as the albatross's.
+ */
+class Albatross extends Penguins {
+  private flyers = [M.albatross(), M.albatross()];
+  private last: THREE.Vector3[] = [new THREE.Vector3(), new THREE.Vector3()];
+
+  constructor(info: LifeInfo, world: LifeWorld) {
+    super(info, world, 3);
+    for (const b of this.flyers) {
+      b.root.scale.setScalar(0.6);
+      this.group.add(b.root);
+    }
+  }
+
+  update(dt: number, t: number) {
+    super.update(dt, t);
+    this.flyers.forEach((b, i) => {
+      const w = 0.32 + i * 0.05;
+      const p = t * w + i * 2.1;
+      const x = Math.cos(p) * (1.3 - i * 0.3);
+      const z = Math.sin(2 * p) * 0.55 + i * 0.2;
+      const y = 0.18 + 0.32 * (0.5 + 0.5 * Math.sin(2 * p + 1));
+      const pos = new THREE.Vector3(x, y, z);
+      const vel = pos.clone().sub(this.last[i]);
+      this.last[i].copy(pos);
+      const heading = Math.atan2(vel.z, vel.x);
+      // Bank with the turn: the cross product of successive velocities.
+      const prev = b.root.userData.vel as THREE.Vector3 | undefined;
+      const turn = prev ? (prev.x * vel.z - prev.z * vel.x) / Math.max(dt * dt, 1e-6) : 0;
+      b.root.userData.vel = vel;
+      const roll = clamp(turn * 0.8, -1.0, 1.0);
+      b.root.position.copy(pos);
+      orient(b.root, heading, Math.atan2(vel.y, Math.hypot(vel.x, vel.z)) * 0.7, (b.root.userData.roll = THREE.MathUtils.lerp(b.root.userData.roll ?? 0, -roll, 0.08)));
+      const flap = Math.max(0, Math.sin(t * 0.25 + i)) > 0.97 ? Math.sin(t * 6) * 0.4 : Math.sin(t * 1.3 + i) * 0.04;
+      (b.parts.wingL as THREE.Object3D).rotation.x = flap;
+      (b.parts.wingR as THREE.Object3D).rotation.x = -flap;
+      if (i === 0) this.focusLocal.copy(pos);
+    });
+  }
+}
+
+/** Brown kiwi foraging, a few together: trotting, stopping, probing the leaf litter. */
 class Kiwi extends Vignette {
-  private k = M.kiwi();
-  private x = 0;
-  private z = 0;
-  private heading = rand(0, TAU);
-  private probe = 0;
+  private birds: {k: M.Jointed; x: number; z: number; heading: number; probe: number; phase: number; speed: number}[] = [];
   private t = 0;
 
   constructor(info: LifeInfo, world: LifeWorld) {
     super(info, world, false);
-    this.k.root.scale.setScalar(0.45);
-    this.group.add(this.k.root);
+    // Three adults and a smaller chick, spread over the clearing.
+    for (const [x, z, size] of [[0, 0, 0.45], [0.45, 0.3, 0.42], [-0.4, 0.35, 0.44], [0.15, -0.45, 0.3]] as const) {
+      const k = M.kiwi();
+      k.root.scale.setScalar(size);
+      this.group.add(k.root);
+      this.birds.push({k, x, z, heading: rand(0, TAU), probe: rand(0, 2), phase: rand(0, TAU), speed: rand(0.13, 0.18)});
+    }
   }
 
   update(dt: number) {
     this.t += dt;
-    const head = this.k.parts.head as THREE.Object3D;
-    const torso = this.k.parts.torso as THREE.Object3D;
-    if (this.probe > 0) {
-      this.probe -= dt;
-      head.rotation.z = -0.9 - Math.max(0, Math.sin(this.t * 7)) * 0.4;
-      torso.rotation.z = -0.12;
-    } else {
-      this.heading += Math.sin(this.t * 0.6) * dt * 0.8;
-      if (Math.hypot(this.x, this.z) > 0.6) this.heading = Math.atan2(-this.z, -this.x) + rand(-0.3, 0.3);
-      this.x += Math.cos(this.heading) * 0.16 * dt;
-      this.z += Math.sin(this.heading) * 0.16 * dt;
-      const step = this.t * 11;
-      (this.k.parts.legL as THREE.Object3D).rotation.z = Math.sin(step) * 0.5;
-      (this.k.parts.legR as THREE.Object3D).rotation.z = -Math.sin(step) * 0.5;
-      head.rotation.z = -0.2 + Math.sin(step * 2) * 0.05;
-      torso.rotation.z = 0;
-      torso.position.y = Math.abs(Math.sin(step)) * 0.02;
-      if (Math.random() < dt * 0.35) this.probe = rand(1.5, 3);
+    let fx = 0;
+    let fz = 0;
+    for (const b of this.birds) {
+      const head = b.k.parts.head as THREE.Object3D;
+      const torso = b.k.parts.torso as THREE.Object3D;
+      if (b.probe > 0) {
+        b.probe -= dt;
+        head.rotation.z = -0.9 - Math.max(0, Math.sin(this.t * 7 + b.phase)) * 0.4;
+        torso.rotation.z = -0.12;
+      } else {
+        b.heading += Math.sin(this.t * 0.6 + b.phase) * dt * 0.8;
+        if (Math.hypot(b.x, b.z) > 0.8) b.heading = Math.atan2(-b.z, -b.x) + rand(-0.3, 0.3);
+        b.x += Math.cos(b.heading) * b.speed * dt;
+        b.z += Math.sin(b.heading) * b.speed * dt;
+        const step = this.t * 11 + b.phase;
+        (b.k.parts.legL as THREE.Object3D).rotation.z = Math.sin(step) * 0.5;
+        (b.k.parts.legR as THREE.Object3D).rotation.z = -Math.sin(step) * 0.5;
+        head.rotation.z = -0.2 + Math.sin(step * 2) * 0.05;
+        torso.rotation.z = 0;
+        torso.position.y = Math.abs(Math.sin(step)) * 0.02;
+        if (Math.random() < dt * 0.35) b.probe = rand(1.5, 3);
+      }
+      const y = this.groundY(b.x, b.z);
+      b.k.root.position.set(b.x, y, b.z);
+      orient(b.k.root, b.heading, 0);
+      fx += b.x;
+      fz += b.z;
     }
-    const y = this.groundY(this.x, this.z);
-    this.k.root.position.set(this.x, y, this.z);
-    orient(this.k.root, this.heading, 0);
-    this.focusLocal.set(this.x, y, this.z);
+    fx /= this.birds.length;
+    fz /= this.birds.length;
+    this.focusLocal.set(fx, this.groundY(fx, fz), fz);
   }
 }
 
 /**
- * Bag End: a hobbit hole in its bank. The round green door opens, a hobbit
- * steps out, crosses to stand beside it and waves, then goes back in.
+ * Bag End: a hobbit hole in its bank, with two neighbours' holes dug into
+ * the same hillside. The round door opens, a hobbit steps out, crosses to
+ * stand beside it and waves, then goes back in.
  *
  * The scene turns to face the camera, and leans up toward it when the map is
  * seen from above (like a pop-up book), so the door and the hobbit read from
@@ -1570,6 +1714,15 @@ class Hobbiton extends Vignette {
     this.hole.root.scale.setScalar(Hobbiton.SCALE);
     this.hobbit.root.scale.setScalar(0.3);
     this.hole.root.add(this.hobbit.root);
+    // The neighbours, either side and turned a little outward, so it reads
+    // as a hillside of hobbit holes rather than a single one.
+    for (const [z, door] of [[1.5, 0xe0ad4a], [-1.5, 0xcf9455]] as const) {
+      const n = M.hobbitHole({garden: false, door});
+      n.root.scale.setScalar(0.6);
+      n.root.position.set(-0.2, 0, z);
+      n.root.rotation.y = -Math.sign(z) * 0.45;
+      this.hole.root.add(n.root);
+    }
     this.smoke.color = 0xd9d6d0;
     this.smoke.drag = 0.4;
     this.smoke.wind.set(0.06, 0, 0.03);
@@ -1615,17 +1768,20 @@ class Hobbiton extends Vignette {
     this.turn.set(0, this.yaw, this.tilt);
     root.quaternion.setFromEuler(this.turn).premultiply(this.lean);
 
-    // A 26 s day: the door opens (0-1); out (0.7-3.6); beside the door,
-    // waving now and then (3.6-21); back in (21-23.6); the door shuts (23.4-24.4).
+    // A 26 s day: the door opens (0-1); out (0.7-3.6), and the door shut
+    // behind him (2.6-3.6); beside it, waving now and then (3.6-21); the door
+    // opens again (20.2-21.2); back in (21-23.6); the door shuts (23.4-24.4).
+    // Shut most of the time, so the round door is what you see.
     const c = this.t % 26;
     const door = this.hole.parts.door;
-    door.rotation.y = c < 1 ? -1.35 * ease(c) : c < 23.4 ? -1.35 : c < 24.4 ? -1.35 * (1 - ease(c - 23.4)) : 0;
+    const swing = (a: number, b: number) => ease(clamp((c - a) / (b - a), 0, 1));
+    door.rotation.y = -1.35 * (c < 13 ? swing(0, 1) - swing(2.6, 3.6) : swing(20.2, 21.2) - swing(23.4, 24.4));
     const h = this.hobbit;
     const p = h.parts;
     const F = M.HOLE_FACE;
     const inside = new THREE.Vector3(F - 0.02, 0, 0);
     const step = new THREE.Vector3(F + 0.2, 0, 0);
-    const spot = new THREE.Vector3(F + 0.17, 0, 0.32);
+    const spot = new THREE.Vector3(F + 0.17, 0, 0.36);
     const at = h.root.position;
     let heading = 0;
     p.armL.rotation.x = 0;
@@ -1844,26 +2000,26 @@ export const LIFE: LifeInfo[] = [
   {id: 'kaikoura', theme: 'nz', name: 'Kaikōura', what: 'Sperm whales', blurb: 'A deep-sea canyon comes within a few kilometres of shore, and sperm whales feed in it all year: watch for the angled blow and the fluke as they dive.', lat: -42.5, lon: 173.78, beds: [S, 'sperm-whale'], size: 1.5, priority: 1},
   {id: 'cook-strait', theme: 'nz', name: 'Cook Strait', what: 'Humpback whales', blurb: 'Humpbacks pass through the strait on their winter migration north, and in spring on their way back south. Some of them breach.', lat: -41.42, lon: 174.42, beds: [S, 'humpback'], size: 1.6, priority: 2},
   {id: 'bay-of-islands', theme: 'nz', name: 'Bay of Islands', what: 'Bottlenose dolphins', blurb: 'Bottlenose and common dolphins are seen on most trips among the bay’s 144 islands.', lat: -35.17, lon: 174.21, beds: [S, 'dolphins'], size: 0.9, priority: 3},
-  {id: 'akaroa', theme: 'nz', name: 'Akaroa Harbour', what: 'Hector’s dolphins', blurb: 'The world’s smallest and rarest marine dolphin, found only in New Zealand. Look for the rounded dorsal fin.', lat: -43.89, lon: 172.98, beds: [S], size: 0.8, priority: 4},
-  {id: 'tane-mahuta', theme: 'nz', name: 'Tāne Mahuta', what: 'Lord of the Forest', blurb: 'The largest living kauri: 51 metres tall, nearly 14 metres around and about 1,500 years old, in Waipoua Forest. A boardwalk keeps visitors off its shallow, fragile roots.', lat: -35.6011, lon: 173.5272, beds: ['forest'], size: 1.0, priority: 2, maxDistance: 1600},
+  {id: 'akaroa', theme: 'nz', name: 'Akaroa Harbour', what: 'Hector’s dolphins', blurb: 'The world’s smallest and rarest marine dolphin, found only in New Zealand. Look for the rounded dorsal fin.', lat: -43.89, lon: 172.98, beds: [S, 'hectors'], size: 0.8, priority: 4},
+  {id: 'tane-mahuta', theme: 'nz', name: 'Tāne Mahuta', what: 'Lord of the Forest', blurb: 'The largest living kauri: 51 metres tall, nearly 14 metres around and about 1,500 years old, in Waipoua Forest. A boardwalk keeps visitors off its shallow, fragile roots.', lat: -35.6011, lon: 173.5272, beds: ['forest'], size: 1.0, priority: 2, maxDistance: 1600, grow: 0.5},
   {id: 'marlin', theme: 'nz', name: 'Bay of Islands', what: 'Big-game fishing', blurb: 'Zane Grey made these waters famous in the 1920s: striped marlin, broadbill and kingfish off Cape Brett.', lat: -34.98, lon: 174.42, beds: [S], size: 1.0, priority: 7},
   {id: 'poor-knights', theme: 'nz', name: 'Poor Knights Islands', what: 'Scuba diving', blurb: 'The sheer, worn-down remains of one ancient volcano, off the Tutukaka Coast. Jacques Cousteau rated it one of the world’s top ten dive sites: arches, sea caves and subtropical fish in a marine reserve.', lat: -35.486, lon: 174.725, beds: ['underwater', S], size: 0.9, priority: 6},
   {id: 'taupo', theme: 'nz', name: 'Lake Taupō', what: 'Trout fishing', blurb: 'A crater lake from one of the largest eruptions of the last 5,000 years, now famous for trophy rainbow and brown trout.', lat: -38.8, lon: 175.9, beds: ['lake'], size: 0.9, priority: 8},
   {id: 'whakaari', theme: 'nz', name: 'Whakaari / White Island', what: 'Active volcano', blurb: 'New Zealand’s most active volcano, steaming 48 km off the Bay of Plenty coast.', lat: -37.52, lon: 177.183, beds: ['volcano', S], size: 1.4, priority: 2},
-  {id: 'pohutu', theme: 'nz', name: 'Rotorua', what: 'Pōhutu Geyser', blurb: 'The southern hemisphere’s largest active geyser erupts up to 30 m high, once or twice an hour, at Te Puia.', lat: -38.163, lon: 176.252, beds: ['geyser'], size: 1.0, priority: 3},
-  {id: 'raglan', theme: 'nz', name: 'Raglan', what: 'Surfing', blurb: 'Manu Bay’s long left-hand point break, made famous by the 1966 film The Endless Summer.', lat: -37.8, lon: 174.82, beds: ['surf'], size: 0.9, priority: 6, maxDistance: 900},
-  {id: 'hobbiton', theme: 'nz', name: 'Hobbiton', what: 'The Shire', blurb: 'Forty-four hobbit holes in rolling Waikato farmland, kept exactly as they were for the films.', lat: -37.857, lon: 175.68, beds: ['shire'], size: 1.0, priority: 3, maxDistance: 1400},
+  {id: 'pohutu', theme: 'nz', name: 'Rotorua', what: 'Pōhutu Geyser', blurb: 'The southern hemisphere’s largest active geyser erupts up to 30 m high, once or twice an hour, at Te Puia.', lat: -38.163, lon: 176.252, beds: ['geyser'], size: 1.5, priority: 3, grow: 0.55},
+  {id: 'raglan', theme: 'nz', name: 'Raglan', what: 'Surfing', blurb: 'Manu Bay’s long left-hand point break, made famous by the 1966 film The Endless Summer.', lat: -37.8, lon: 174.82, beds: ['surf-break'], size: 0.9, priority: 6, maxDistance: 900},
+  {id: 'hobbiton', theme: 'nz', name: 'Hobbiton', what: 'The Shire', blurb: 'Forty-four hobbit holes in rolling Waikato farmland, kept exactly as they were for the films.', lat: -37.857, lon: 175.68, beds: ['shire'], size: 1.0, priority: 3, maxDistance: 1400, grow: 0.5},
   {id: 'ruapehu', theme: 'nz', name: 'Mt Ruapehu', what: 'Skiing', blurb: 'Whakapapa and Tūroa, the country’s largest ski areas, on the slopes of an active volcano.', lat: -39.245, lon: 175.555, beds: ['snow'], size: 0.8, priority: 5, maxDistance: 700},
   {id: 'bungy', theme: 'nz', name: 'Kawarau Bridge', what: 'Bungy jumping', blurb: 'Where commercial bungy began, in 1988: 43 metres from an 1880 suspension bridge toward the river.', lat: -45.0103, lon: 168.8892, beds: ['wind'], size: 0.9, priority: 4, maxDistance: 700},
   {id: 'jetboat', theme: 'nz', name: 'Queenstown', what: 'Jet boating', blurb: 'The jet boat was invented in New Zealand for shallow braided rivers; here it is thrown into 360° spins.', lat: -45.042, lon: 168.7, beds: ['engine', 'lake'], size: 0.8, priority: 6, maxDistance: 500},
   {id: 'paragliding', theme: 'nz', name: 'Bob’s Peak', what: 'Paragliding', blurb: 'Tandem flights launch above Queenstown and spiral down over Lake Wakatipu.', lat: -45.03, lon: 168.645, beds: ['wind'], size: 0.8, priority: 7, maxDistance: 500},
   {id: 'franz-josef', theme: 'nz', name: 'Franz Josef Glacier', what: 'Heli-hiking', blurb: 'The glacier falls from the Southern Alps almost to the rainforest; helicopters land on the ice above the icefall.', lat: -43.45, lon: 170.2, beds: ['rotor'], size: 0.9, priority: 4, maxDistance: 900},
   {id: 'milford', theme: 'nz', name: 'Milford Sound', what: 'Fiord cruise', blurb: 'Mitre Peak rises 1,692 m straight from the water, and waterfalls pour off the cliffs after rain.', lat: -44.6258, lon: 167.8836, beds: ['waterfall', S], size: 0.9, priority: 3, maxDistance: 1100},
-  {id: 'taiaroa', theme: 'nz', name: 'Taiaroa Head', what: 'Royal albatross', blurb: 'The only mainland albatross breeding colony in the world. Wingspans reach three metres.', lat: -45.775, lon: 170.73, beds: ['wind', S, 'albatross'], size: 1.1, priority: 4},
+  {id: 'taiaroa', theme: 'nz', name: 'Taiaroa Head', what: 'Royal albatross and penguins', blurb: 'The only mainland albatross breeding colony in the world, wingspans reaching three metres. Yellow-eyed penguins, among the rarest penguins on earth, come ashore on the peninsula’s beaches.', lat: -45.775, lon: 170.73, beds: ['wind', S, 'albatross', 'hoiho'], size: 1.1, priority: 4},
   {id: 'katiki', theme: 'nz', name: 'Katiki Point', what: 'Yellow-eyed penguins', blurb: 'Hoiho, among the rarest penguins on earth, come ashore here in the late afternoon.', lat: -45.392, lon: 170.868, beds: ['surf', 'hoiho'], size: 0.8, priority: 5, maxDistance: 900},
-  {id: 'rakiura', theme: 'nz', name: 'Rakiura / Stewart Island', what: 'Kiwi', blurb: 'One of the few places to see a kiwi in the wild — the Stewart Island tokoeka even forages by day.', lat: -46.92, lon: 167.83, beds: ['night', 'kiwi'], size: 0.8, priority: 3, maxDistance: 1200},
+  {id: 'rakiura', theme: 'nz', name: 'Rakiura / Stewart Island', what: 'Kiwi', blurb: 'One of the few places to see a kiwi in the wild — the Stewart Island tokoeka even forages by day.', lat: -46.92, lon: 167.83, beds: ['night', 'kiwi'], size: 0.8, priority: 3, maxDistance: 1200, grow: 0.65},
   {id: 'kidnappers', theme: 'nz', name: 'Cape Kidnappers', what: 'Gannet colony', blurb: 'The world’s largest mainland gannet colony: thousands of birds, diving from 30 metres.', lat: -39.645, lon: 177.1, beds: ['gannets', S], size: 1.0, priority: 5},
-  {id: 'me-shire', theme: 'me', name: 'The Shire', what: 'Bag End', blurb: 'Hobbiton: round doors, smoking chimneys and a gate to lean on.', lat: -37.857, lon: 175.68, beds: ['shire'], size: 1.1, priority: 1},
+  {id: 'me-shire', theme: 'me', name: 'The Shire', what: 'Bag End', blurb: 'Hobbiton: round doors, smoking chimneys and a gate to lean on.', lat: -37.857, lon: 175.68, beds: ['shire'], size: 1.1, priority: 1, grow: 0.5},
   {id: 'me-doom', theme: 'me', name: 'Mount Doom', what: 'Orodruin', blurb: 'Mt Ngāuruhoe stood in for the fire-mountain of Mordor.', lat: -39.157, lon: 175.632, beds: ['fire'], size: 1.5, priority: 1},
   {id: 'me-eagles', theme: 'me', name: 'The Misty Mountains', what: 'The Great Eagles', blurb: 'The Southern Alps played the Misty Mountains, where the Eagles of Manwë kept their eyries.', lat: -43.4, lon: 170.6, beds: ['wind'], size: 1.6, priority: 2},
 ];

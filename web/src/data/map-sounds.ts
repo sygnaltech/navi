@@ -9,17 +9,21 @@
  * for: never add a recording without its author, licence and source.
  */
 
-export type SoundKey = 'sperm-whale' | 'humpback' | 'dolphins' | 'kiwi' | 'hoiho' | 'gannets' | 'albatross' | 'tui' | 'bellbird' | 'shire-tune';
+export type SoundKey = 'sperm-whale' | 'humpback' | 'dolphins' | 'hectors' | 'surf-break' | 'kiwi' | 'hoiho' | 'gannets' | 'albatross' | 'tui' | 'bellbird' | 'shire-tune';
 
 export type Recording = {
   /** File name in /map3d/sounds/. */
   file: string;
   /** What is heard, for the credits. */
   what: string;
-  author: string;
-  licence: string;
-  /** Page the recording and its licence were taken from. */
-  source: string;
+  /**
+   * Who made it, under what licence, and the page both were taken from.
+   * Missing only while a supplied recording's credit is being confirmed: it
+   * is then left out of the credits line, and must not ship like that.
+   */
+  author?: string;
+  licence?: string;
+  source?: string;
   /** Loudness relative to the other beds (1 = as cut). */
   level?: number;
   /** Play the clip whole as a call, then this many seconds' silence (min, max), instead of looping it. */
@@ -38,14 +42,14 @@ const NOAA = {
 };
 
 export const SOUNDS: Partial<Record<SoundKey, Recording>> = {
-  'sperm-whale': {
-    file: 'sperm-whale.m4a', what: 'Sperm whale clicks', author: 'Kurzon', licence: 'CC0',
-    source: 'https://commons.wikimedia.org/wiki/File:Sperm_Whale_Ordinary_Clicks.ogg',
-    // Sharp clicks hit the peak limit well before the loudness target.
-    level: 1.6,
-  },
-  humpback: {file: 'humpback.m4a', what: 'Humpback whale song', ...NOAA},
-  dolphins: {file: 'dolphins.m4a', what: 'Bottlenose dolphin whistles', ...NOAA, gap: [1.5, 5]},
+  // These are cut from recordings supplied for the project (media/audio/);
+  // their credits are still to be confirmed. The recordings they replaced are
+  // kept beside them as *-old.m4a, credited in OLD below.
+  'sperm-whale': {file: 'sperm-whale.m4a', what: 'Sperm whale clicks'},
+  humpback: {file: 'humpback.m4a', what: 'Humpback whale song'},
+  dolphins: {file: 'dolphins.m4a', what: 'Bottlenose dolphin whistles'},
+  hectors: {file: 'hectors.m4a', what: 'Hector’s dolphins'},
+  'surf-break': {file: 'surf-break.m4a', what: 'Surf breaking'},
   kiwi: {file: 'kiwi.m4a', what: 'North Island brown kiwi, male and female', ...DOC},
   hoiho: {file: 'hoiho.m4a', what: 'Yellow-eyed penguin (hoiho)', ...DOC},
   gannets: {
@@ -62,4 +66,15 @@ export const SOUNDS: Partial<Record<SoundKey, Recording>> = {
     source: 'https://commons.wikimedia.org/wiki/File:Baidin_Feidhlimidh_tinwhistleD.ogg',
     level: 0.55, gap: [3, 6],
   },
+};
+
+/** The previous whale and dolphin recordings (*-old.m4a), not played; kept with their credits should they come back. */
+export const OLD: Record<string, Recording> = {
+  'sperm-whale-old': {
+    file: 'sperm-whale-old.m4a', what: 'Sperm whale clicks', author: 'Kurzon', licence: 'CC0',
+    source: 'https://commons.wikimedia.org/wiki/File:Sperm_Whale_Ordinary_Clicks.ogg',
+    level: 1.6,
+  },
+  'humpback-old': {file: 'humpback-old.m4a', what: 'Humpback whale song', ...NOAA},
+  'dolphins-old': {file: 'dolphins-old.m4a', what: 'Bottlenose dolphin whistles', ...NOAA, gap: [1.5, 5]},
 };

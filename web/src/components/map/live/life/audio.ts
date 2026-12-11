@@ -426,6 +426,8 @@ export class Soundscape {
       case 'gannets':
         add(this.recording(name, out, () => this.every(0.25, 0.9, () => this.gannetCall(out))));
         break;
+      case 'hectors':
+      case 'surf-break':
       case 'albatross':
       case 'tui':
       case 'bellbird':

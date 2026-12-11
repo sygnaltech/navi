@@ -647,14 +647,19 @@ function stoneTexture(repeat: number) {
   });
 }
 
-/** Vertical tongue-and-groove planks for a round door. */
-function plankTexture() {
+/** Vertical tongue-and-groove planks for a round door of the given colour. */
+function plankTexture(colour: number) {
+  const base = new THREE.Color(colour);
+  const css = (dl: number) => `#${base.clone().offsetHSL(0, 0, dl).getHexString()}`;
   return canvasTexture(128, 1, (g, s) => {
-    g.fillStyle = '#2f7036';
+    g.fillStyle = css(0);
     g.fillRect(0, 0, s, s);
-    g.fillStyle = '#245a2a';
+    // Grain, then the joints between the planks.
+    g.fillStyle = css(-0.04);
+    for (let i = 0; i < 40; i++) g.fillRect(Math.random() * s, Math.random() * s, 1, 6 + Math.random() * 20);
+    g.fillStyle = css(-0.16);
     for (let x = 0; x < s; x += s / 7) g.fillRect(x, 0, 2, s);
-    g.strokeStyle = '#3d8a45';
+    g.strokeStyle = css(0.1);
     g.lineWidth = 5;
     g.beginPath();
     g.arc(s / 2, s / 2, s / 2 - 4, 0, Math.PI * 2);
@@ -673,19 +678,26 @@ export const HOLE_FACE = 0.3;
  * beds, vegetable rows, stepping stones and a rustic fence and gate, all on
  * a grassy knoll. Faces +X, the door sill at (HOLE_FACE, 0, 0).
  * Parts: `door` (hinged on its edge), `chimneyTop` (where the smoke comes out).
+ *
+ * The door is a light, warm timber by default so it reads at a distance; a
+ * neighbouring hole (`garden: false`) is just the bank, face and door.
  */
-export function hobbitHole(): Jointed {
+export function hobbitHole({door: doorColour = 0xd9a262, garden = true}: {door?: number; garden?: boolean} = {}): Jointed {
   const root = new THREE.Group();
   const F = HOLE_FACE;
   const timber = flat(0x5b4128, {roughness: 0.85});
   const rustic = flat(0x8b6a40, {roughness: 0.95});
 
-  // The lawn it all sits on: flat, rolling off softly at the rim into the land.
-  const rim: Key[] = [[0, 0], [1.25, 0], [1.45, -0.02], [1.62, -0.07], [1.74, -0.15], [1.8, -0.26]];
-  const lawn = mottle(new THREE.LatheGeometry(rim.map(([r, y]) => new THREE.Vector2(r, y)), 64), 0x8cbd42, 0xa6cf52);
-  const ground = new THREE.Mesh(lawn, skin({roughness: 1, side: THREE.DoubleSide}));
-  ground.position.x = 0.15;
-  root.add(ground);
+  // The lawn it all sits on: flat, rolling off softly at the rim into the
+  // land, and long enough either side for the neighbours' holes.
+  if (garden) {
+    const rim: Key[] = [[0, 0], [1.25, 0], [1.45, -0.02], [1.62, -0.07], [1.74, -0.15], [1.8, -0.26]];
+    const lawn = mottle(new THREE.LatheGeometry(rim.map(([r, y]) => new THREE.Vector2(r, y)), 64), 0x8cbd42, 0xa6cf52);
+    const ground = new THREE.Mesh(lawn, skin({roughness: 1, side: THREE.DoubleSide}));
+    ground.position.x = 0.15;
+    ground.scale.z = 1.4;
+    root.add(ground);
+  }
 
   // The bank: half an ellipsoid with its front sliced off flat at x = F.
   const cx = -0.35;
@@ -731,14 +743,15 @@ export function hobbitHole(): Jointed {
 
   // The door: a stone surround, a timber frame, the dark beyond, and the
   // door itself, hinged on its edge to swing inward.
-  const R = 0.165;
+  const R = 0.19;
   const Y = R + 0.025;
-  onFace(new THREE.Mesh(new THREE.TorusGeometry(R + 0.04, 0.035, 8, 40).rotateY(Math.PI / 2), flat(0x9b8f7c, {roughness: 0.95})), Y, 0, 0.012);
+  onFace(new THREE.Mesh(new THREE.TorusGeometry(R + 0.04, 0.035, 8, 40).rotateY(Math.PI / 2), flat(0xb3a790, {roughness: 0.95})), Y, 0, 0.012);
   onFace(new THREE.Mesh(new THREE.TorusGeometry(R + 0.008, 0.014, 8, 40).rotateY(Math.PI / 2), timber), Y, 0, 0.018);
   onFace(new THREE.Mesh(new THREE.CircleGeometry(R, 40).rotateY(Math.PI / 2), flat(0x1a120b)), Y, 0, 0.006);
   const hinge = onFace(new THREE.Group(), Y, -R, 0.02);
-  const plank = new THREE.MeshStandardMaterial({map: plankTexture(), roughness: 0.55});
-  const door = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.028, 40).rotateZ(Math.PI / 2), [flat(0x26592b), plank, plank]);
+  const plank = new THREE.MeshStandardMaterial({map: plankTexture(doorColour), roughness: 0.55});
+  const edge = flat(new THREE.Color(doorColour).offsetHSL(0, 0, -0.18).getHex());
+  const door = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.028, 40).rotateZ(Math.PI / 2), [edge, plank, plank]);
   door.position.z = R;
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), flat(0xe0b84a, {metalness: 0.85, roughness: 0.25}));
   knob.position.set(0.022, 0, R);
@@ -792,6 +805,7 @@ export function hobbitHole(): Jointed {
     const y = surface(x, z);
     if (y > 0.05 && x < F - 0.04) flower(x, y + 0.005, z, 0.014);
   }
+  if (!garden) return {root, parts: {door: hinge, chimneyTop}};
 
   // The garden: stepping stones to the gate, flower beds either side,
   // vegetables on one side and a bench on the other.

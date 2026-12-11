@@ -15,7 +15,8 @@ interface Props {
 }
 
 const payload = payloadJson(Astro.props.areas);
-const recordings = Object.values(SOUNDS);
+// A supplied recording whose credit is still being confirmed is left out.
+const recordings = Object.values(SOUNDS).filter((r) => r.author && r.licence && r.source);
 ---
 
 <MapChrome />

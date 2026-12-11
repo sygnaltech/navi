@@ -18,7 +18,7 @@ import {HEIGHT, RES, WIDTH, toPixel} from '../../../lib/map/grid';
 import type {Place, ThemeId} from '../../../data/map-places';
 import type {MapPayload} from '../../../lib/map/places';
 import {chipsHtml, esc, niceDistance, popupHtml, svg} from '../ui';
-import {deepenAround, islandPatches, loadIslands, type IslandPatch} from './islands';
+import {islandGroups, loadIslands, prepareTerrain, type IslandGroup} from './islands';
 import {oceanFragment, oceanVertex, skyFragment, skyVertex, terrainFragment, terrainVertex} from './shaders';
 import {Soundscape} from './life/audio';
 import {Particles} from './life/particles';
@@ -31,6 +31,8 @@ const H_KM = HEIGHT * KM;
 const HASH: Record<ThemeId, string> = {nz: '#new-zealand', me: '#middle-earth'};
 const DATA = '/map3d/live';
 const CHUNK = 64;
+/** Camera distance (km) at which every scene's size is the same whatever its `grow`. */
+const LIFE_REF = 4.5;
 
 /** Lat/lon -> world kilometres (x east, z south), relative to the map centre. */
 function toWorld(lat: number, lon: number) {
@@ -90,7 +92,7 @@ function halfMips(data: Float32Array, w: number, h: number) {
   return levels;
 }
 
-async function loadTerrain(maxAniso: number, small: boolean, islands: IslandPatch[]) {
+async function loadTerrain(maxAniso: number, small: boolean, islands: IslandGroup[]) {
   const [hm, cv, ex, sky] = await Promise.all([
     loadPixels(`${DATA}/${small ? 'height-lo' : 'height'}.webp`),
     loadPixels(`${DATA}/cover.webp`),
@@ -109,7 +111,7 @@ async function loadTerrain(maxAniso: number, small: boolean, islands: IslandPatc
       heights[dst + x] = hm.px[s] * 256 + hm.px[s + 1] - 8000;
     }
   }
-  deepenAround(islands, heights, w, h);
+  prepareTerrain(islands, heights, w, h);
   const cw = cv.w;
   const ch = cv.h;
   const cover = new Uint8Array(cw * ch * 4);
@@ -265,7 +267,7 @@ export async function mountLiveMap(root: HTMLElement) {
 
   const small = window.matchMedia('(max-width: 760px), (pointer: coarse)').matches;
   let terrain: Awaited<ReturnType<typeof loadTerrain>>;
-  const islandList = await islandPatches();
+  const islandList = await islandGroups();
   try {
     terrain = await loadTerrain(renderer.capabilities.getMaxAnisotropy(), small, islandList);
   } catch (err) {
@@ -411,7 +413,20 @@ export async function mountLiveMap(root: HTMLElement) {
 
   let anim: {from: View; to: View; t0: number; ms: number; lift: number} | null = null;
   /** The tour's current close shot: push in low, then circle the subject. */
-  let cine: {stop: TourStop; place: THREE.Vector3; t0: number; ms: number; from: View | null; held: number} | null = null;
+  let cine: {
+    stop: TourStop;
+    place: THREE.Vector3;
+    t0: number;
+    ms: number;
+    from: View | null;
+    held: number;
+    /** The orbit chosen for this shot (planOrbit): a turn added over the push-in, and which way to circle. */
+    off: number;
+    sign: number;
+    planned: boolean;
+    /** The smoothed tilt limit that keeps the subject in sight over the land. */
+    cap: number;
+  } | null = null;
   const follow = new THREE.Vector3();
   /** Fly to a view. Long hops arc up and over, like a plane, not a pan. */
   function animateTo(to: Partial<View>, ms = 1100) {
@@ -451,6 +466,11 @@ export async function mountLiveMap(root: HTMLElement) {
         setView({target: new THREE.Vector3(w.x, 0, w.z), distance, polar, azimuth});
       },
       scenes: () => [...lifeScreen].map(([v, s]) => ({id: v.info.id, ...s})),
+      /** The camera's height over the ground (km), and whether it sees its target over the land. */
+      cam: () => {
+        const v = currentView();
+        return {above: +(camera.position.y - groundY(camera.position.x, camera.position.z)).toFixed(3), sees: sightClear(camera.position, controls.target, v.distance), polar: +v.polar.toFixed(3), dist: +v.distance.toFixed(2)};
+      },
     };
   }
 
@@ -695,7 +715,7 @@ export async function mountLiveMap(root: HTMLElement) {
       },
       shoot(stop, seconds) {
         const w = toWorld(stop.view.lat, stop.view.lon);
-        cine = {stop, place: new THREE.Vector3(w.x, 0, w.z), t0: 0, ms: seconds * 1000, from: null, held: 0};
+        cine = {stop, place: new THREE.Vector3(w.x, 0, w.z), t0: 0, ms: seconds * 1000, from: null, held: 0, off: 0, sign: 1, planned: false, cap: Infinity};
       },
       hold(on) {
         if (!cine) return;
@@ -797,8 +817,10 @@ export async function mountLiveMap(root: HTMLElement) {
         continue;
       }
       shown.push({x: scr.x, y: scr.y});
-      // About 40 px per unit, growing a little as you zoom in.
-      const s = 0.075 * dist ** 0.92 * v.info.size;
+      // About 40 px per unit, growing a little as you zoom in; landmarks keep
+      // more of their size against the land (LifeInfo.grow).
+      const grow = v.info.grow ?? 0.92;
+      const s = 0.075 * LIFE_REF ** 0.92 * (dist / LIFE_REF) ** grow * v.info.size;
       v.layout(s);
       v.update(Math.min(dt, 0.1), t);
       const f = v.focus();
@@ -890,35 +912,114 @@ export async function mountLiveMap(root: HTMLElement) {
     return (Math.max(heightAt(x, z), 0) * uniforms.uExag.value) / 1000;
   }
 
+  // ── keeping the subject in sight over the land ─────────────────────────
+  const eye = new THREE.Vector3();
+  const sph = new THREE.Spherical();
+  /** Whether a camera at `cam` sees the subject at `target` over the land, with some air to spare. */
+  function sightClear(cam: THREE.Vector3, target: THREE.Vector3, distance: number) {
+    const air = Math.max(0.2, distance * 0.035);
+    // Aim a little above the ground, where the subject stands or flies, and
+    // stop short of it.
+    const ty = target.y + distance * 0.02;
+    for (let i = 0; i <= 24; i++) {
+      const u = (i / 24) * 0.92;
+      const x = cam.x + (target.x - cam.x) * u;
+      const y = cam.y + (ty - cam.y) * u;
+      const z = cam.z + (target.z - cam.z) * u;
+      if (groundY(x, z) + air * (1 - u) > y) return false;
+    }
+    return true;
+  }
+  /**
+   * The tilt nearest the one asked for at which the camera sees its target:
+   * where a ridge is in the way the camera rises (looks down more steeply)
+   * until it can see over it.
+   */
+  function clearPolar(target: THREE.Vector3, distance: number, polar: number, azimuth: number) {
+    for (let p = polar; p > 0.25; p -= 0.03) {
+      sph.set(distance, p, azimuth);
+      if (sightClear(eye.setFromSpherical(sph).add(target), target, distance)) return p;
+    }
+    return 0.25;
+  }
+  /**
+   * Choose how to come in and circle: try turning the approach either way
+   * and circling either way, and keep the one that has to climb least over
+   * the land to keep the subject in sight. Down a fiord, that is along it;
+   * behind a range, round its end rather than over the top.
+   */
+  function planOrbit(c: NonNullable<typeof cine>, goal: THREE.Vector3) {
+    const at = new THREE.Vector3(goal.x, groundY(goal.x, goal.z), goal.z);
+    let best = {off: 0, sign: 1, cost: Infinity};
+    for (const sign of [1, -1]) {
+      for (const off of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.2, -2.2, 2.8, -2.8]) {
+        // A small preference for the authored shot, then for less climbing,
+        // over the whole shot: the push-in as well as the circling.
+        c.off = off;
+        c.sign = sign;
+        let cost = Math.abs(off) * 0.04 + (sign < 0 ? 0.02 : 0);
+        for (let k = 0; k <= 10; k++) {
+          const v = shotView(c, 0.08 + (k / 10) * 0.92, at);
+          cost += v.polar - clearPolar(at, v.distance, v.polar, v.azimuth);
+        }
+        if (cost < best.cost) best = {off, sign, cost};
+      }
+    }
+    c.off = best.off;
+    c.sign = best.sign;
+  }
+
+  function shotView(c: NonNullable<typeof cine>, p: number, target: THREE.Vector3): View {
+    const close = c.stop.close;
+    const push = ease(Math.min(1, p / 0.38));
+    return {
+      target,
+      distance: Math.exp(THREE.MathUtils.lerp(Math.log(c.from!.distance), Math.log(close.distance), push)) * (1 - 0.18 * p),
+      polar: THREE.MathUtils.lerp(c.from!.polar, close.polar, push),
+      azimuth: c.from!.azimuth + c.off * push + c.sign * close.orbit * (p * p * (3 - 2 * p)),
+    };
+  }
+
   function runShot(now: number, dt: number) {
     const c = cine!;
+    const goal = featured ? featured.focus() : c.place;
     if (!c.from) {
       c.from = currentView();
       if (!c.t0) c.t0 = now;
       follow.copy(c.from.target);
+      // Plan once per stop. Picked up after a pause, the shot starts from
+      // wherever the viewer left the camera, so no further turn is added.
+      if (!c.planned) planOrbit(c, goal);
+      else c.off = 0;
+      c.planned = true;
+      c.cap = c.from.polar;
     }
     const p = THREE.MathUtils.clamp((now - c.t0) / c.ms, 0, 1);
     const push = ease(Math.min(1, p / 0.38));
-    const goal = featured ? featured.focus() : c.place;
     // Aim at the ground (or the sea) under the subject, not at sea level
     // inside a mountain.
     follow.lerp(v3.set(goal.x, groundY(goal.x, goal.z), goal.z), 1 - Math.exp(-dt * 1.6));
-    const close = c.stop.close;
-    const view: View = {
-      target: c.from.target.clone().lerp(follow, push),
-      distance: Math.exp(THREE.MathUtils.lerp(Math.log(c.from.distance), Math.log(close.distance), push)) * (1 - 0.18 * p),
-      polar: THREE.MathUtils.lerp(c.from.polar, close.polar, push),
-      azimuth: c.from.azimuth + close.orbit * (p * p * (3 - 2 * p)),
-    };
-    setView(view);
-    // Never through a mountain: lift the camera clear of the ground around it.
-    let ground = 0;
-    for (const [ox, oz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      ground = Math.max(ground, groundY(camera.position.x + ox * view.distance * 0.08, camera.position.z + oz * view.distance * 0.08));
+    const target = c.from.target.clone().lerp(follow, push);
+    const view = shotView(c, p, target);
+    // Never through a mountain, and never bouncing off one: find the tilt
+    // that sees the subject now and over the next few seconds, then rise
+    // toward it steadily and settle back slowly, so the camera crests a
+    // range ahead of time and glides down the far side.
+    const sees = clearPolar(target, view.distance, view.polar, view.azimuth);
+    let need = sees;
+    for (const ms of [700, 1400, 2400]) {
+      const a = shotView(c, Math.min(1, p + ms / c.ms), target);
+      need = Math.min(need, clearPolar(target, a.distance, a.polar, a.azimuth) + (view.polar - a.polar));
     }
-    const clear = ground + Math.max(0.35, view.distance * 0.08);
-    if (camera.position.y < clear) {
-      camera.position.y = clear;
+    // Climb briskly if the view is blocked already, gently if only ahead.
+    const rate = sees < c.cap ? 3 : need < c.cap ? 1.3 : 0.45;
+    c.cap += (need - c.cap) * (1 - Math.exp(-dt * rate));
+    view.polar = Math.min(view.polar, c.cap);
+    setView(view);
+    // A last resort, should the smoothing ever lag: not below the ground.
+    const floor = groundY(camera.position.x, camera.position.z) + 0.15;
+    if (camera.position.y < floor) {
+      camera.position.y = floor;
       camera.lookAt(controls.target);
     }
   }
