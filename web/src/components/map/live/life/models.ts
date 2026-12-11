@@ -610,64 +610,290 @@ export function paraglider(color: number, accent: number): Jointed {
 
 // ── places ─────────────────────────────────────────────────────────────
 
-/** A hobbit hole: a turfed hillside, a round green door, a chimney, a garden. */
+/** A tiling texture drawn on a canvas. */
+function canvasTexture(size: number, repeat: number, draw: (g: CanvasRenderingContext2D, s: number) => void) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d')!, size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Dry-laid fieldstone in courses, with dark mortar; tiles in both directions. */
+function stoneTexture(repeat: number) {
+  return canvasTexture(256, repeat, (g, s) => {
+    g.fillStyle = '#5e5648';
+    g.fillRect(0, 0, s, s);
+    const rows = 6;
+    const h = s / rows;
+    for (let r = 0; r < rows; r++) {
+      let x = -Math.random() * h;
+      while (x < s) {
+        const w = h * (1.1 + Math.random() * 0.9);
+        const v = 135 + Math.random() * 55;
+        g.fillStyle = `rgb(${(v + 10) | 0},${v | 0},${(v - 16) | 0})`;
+        for (const dx of [-s, 0, s]) {
+          g.beginPath();
+          g.roundRect(x + dx + 2, r * h + 2, w - 4, h - 4, h * 0.35);
+          g.fill();
+        }
+        x += w;
+      }
+    }
+  });
+}
+
+/** Vertical tongue-and-groove planks for a round door. */
+function plankTexture() {
+  return canvasTexture(128, 1, (g, s) => {
+    g.fillStyle = '#2f7036';
+    g.fillRect(0, 0, s, s);
+    g.fillStyle = '#245a2a';
+    for (let x = 0; x < s; x += s / 7) g.fillRect(x, 0, 2, s);
+    g.strokeStyle = '#3d8a45';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(s / 2, s / 2, s / 2 - 4, 0, Math.PI * 2);
+    g.stroke();
+  });
+}
+
+/** x of the hobbit hole's flat front, in its own units. */
+export const HOLE_FACE = 0.3;
+
+/**
+ * A hobbit hole in the manner of Bag End: a grassy bank with its front cut
+ * away flat and faced in fieldstone; a perfectly round green door with a
+ * shiny brass knob in the exact middle; round, mullioned windows with flower
+ * boxes; a chimney poking up through the turf; and a front garden of flower
+ * beds, vegetable rows, stepping stones and a rustic fence and gate, all on
+ * a grassy knoll. Faces +X, the door sill at (HOLE_FACE, 0, 0).
+ * Parts: `door` (hinged on its edge), `chimneyTop` (where the smoke comes out).
+ */
 export function hobbitHole(): Jointed {
   const root = new THREE.Group();
-  const hill = new THREE.SphereGeometry(0.9, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2);
-  hill.scale(1, 0.55, 1);
+  const F = HOLE_FACE;
+  const timber = flat(0x5b4128, {roughness: 0.85});
+  const rustic = flat(0x8b6a40, {roughness: 0.95});
+
+  // The lawn it all sits on: flat, rolling off softly at the rim into the land.
+  const rim: Key[] = [[0, 0], [1.25, 0], [1.45, -0.02], [1.62, -0.07], [1.74, -0.15], [1.8, -0.26]];
+  const lawn = mottle(new THREE.LatheGeometry(rim.map(([r, y]) => new THREE.Vector2(r, y)), 64), 0x8cbd42, 0xa6cf52);
+  const ground = new THREE.Mesh(lawn, skin({roughness: 1, side: THREE.DoubleSide}));
+  ground.position.x = 0.15;
+  root.add(ground);
+
+  // The bank: half an ellipsoid with its front sliced off flat at x = F.
+  const cx = -0.35;
+  const rx = 0.95;
+  const ry = 0.78;
+  const rz = 1.3;
+  const surface = (x: number, z: number) => ry * Math.sqrt(Math.max(0, 1 - ((x - cx) / rx) ** 2 - (z / rz) ** 2));
+  const hill = new THREE.SphereGeometry(1, 72, 28, 0, Math.PI * 2, 0, Math.PI / 2);
   const pos = hill.attributes.position;
   const col = new Float32Array(pos.count * 3);
-  const g1 = new THREE.Color(0x5f8f2e);
-  const g2 = new THREE.Color(0x7aa83a);
+  const grassA = new THREE.Color(0x5a8c2c);
+  const grassB = new THREE.Color(0x8ab846);
+  const shade = new THREE.Color(0x4a4236);
   for (let i = 0; i < pos.count; i++) {
-    tmpC.copy(g1).lerp(g2, Math.random());
+    const x = cx + pos.getX(i) * rx;
+    pos.setXYZ(i, Math.min(x, F), pos.getY(i) * ry, pos.getZ(i) * rz);
+    if (x > F) tmpC.copy(shade);
+    else tmpC.copy(grassA).lerp(grassB, Math.random());
     col.set([tmpC.r, tmpC.g, tmpC.b], i * 3);
   }
   hill.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  hill.computeVertexNormals();
   root.add(new THREE.Mesh(hill, skin({roughness: 0.95})));
-  // Door set into the front (+X) of the hill.
-  const frame = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.03, 8, 24).rotateY(Math.PI / 2), flat(0x7a6a55));
-  frame.position.set(0.72, 0.2, 0);
-  const hinge = new THREE.Group();
-  hinge.position.set(0.735, 0.2, -0.16);
-  const door = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.025, 24).rotateZ(Math.PI / 2), flat(0x2f6b2c, {roughness: 0.5}));
-  door.position.z = 0.16;
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), flat(0xd4a937, {metalness: 0.8, roughness: 0.3}));
-  knob.position.set(0.02, 0, 0.16);
-  hinge.add(door, knob);
-  const dark = new THREE.Mesh(new THREE.CircleGeometry(0.16, 24).rotateY(Math.PI / 2), flat(0x1b140d));
-  dark.position.set(0.725, 0.2, 0);
-  for (const z of [0.38, -0.38]) {
-    const win = new THREE.Mesh(new THREE.CircleGeometry(0.075, 16).rotateY(Math.PI / 2), flat(0xf5d37a, {emissive: 0x6b4a10}));
-    win.position.set(0.71, 0.24, z);
-    win.lookAt(win.position.clone().add(new THREE.Vector3(1, 0, z * 0.8)));
-    const wf = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 6, 16), flat(0x7a6a55));
-    wf.position.copy(win.position);
-    wf.quaternion.copy(win.quaternion);
-    root.add(win, wf);
+
+  // The stone face, a little inside the cut so a lip of turf overhangs it.
+  const k = Math.sqrt(1 - ((F - cx) / rx) ** 2) * 0.97;
+  const arch: THREE.Vector2[] = [];
+  for (let i = 0; i <= 48; i++) {
+    const a = Math.PI - (i / 48) * Math.PI;
+    arch.push(new THREE.Vector2(Math.cos(a) * rz * k, Math.sin(a) * ry * k));
   }
-  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.25, 10), flat(0x8a7d6c));
-  chimney.position.set(-0.15, 0.55, 0.2);
-  // Garden: a gate, a path and flowers.
-  const path = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.16).rotateX(-Math.PI / 2), flat(0xb89f74, {roughness: 1}));
-  path.position.set(1.15, 0.005, 0);
-  const fenceMat = flat(0x8b6a40);
-  for (const z of [0.1, -0.1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.18, 0.03), fenceMat);
-    post.position.set(1.55, 0.09, z);
+  const face = new THREE.Mesh(
+    new THREE.ShapeGeometry(new THREE.Shape(arch), 24).rotateY(Math.PI / 2),
+    new THREE.MeshStandardMaterial({map: stoneTexture(3), roughness: 0.95}),
+  );
+  face.position.x = F + 0.003;
+  root.add(face);
+  const onFace = (o: THREE.Object3D, y: number, z: number, out = 0) => {
+    o.position.set(F + out, y, z);
+    root.add(o);
+    return o;
+  };
+
+  // The door: a stone surround, a timber frame, the dark beyond, and the
+  // door itself, hinged on its edge to swing inward.
+  const R = 0.165;
+  const Y = R + 0.025;
+  onFace(new THREE.Mesh(new THREE.TorusGeometry(R + 0.04, 0.035, 8, 40).rotateY(Math.PI / 2), flat(0x9b8f7c, {roughness: 0.95})), Y, 0, 0.012);
+  onFace(new THREE.Mesh(new THREE.TorusGeometry(R + 0.008, 0.014, 8, 40).rotateY(Math.PI / 2), timber), Y, 0, 0.018);
+  onFace(new THREE.Mesh(new THREE.CircleGeometry(R, 40).rotateY(Math.PI / 2), flat(0x1a120b)), Y, 0, 0.006);
+  const hinge = onFace(new THREE.Group(), Y, -R, 0.02);
+  const plank = new THREE.MeshStandardMaterial({map: plankTexture(), roughness: 0.55});
+  const door = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.028, 40).rotateZ(Math.PI / 2), [flat(0x26592b), plank, plank]);
+  door.position.z = R;
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), flat(0xe0b84a, {metalness: 0.85, roughness: 0.25}));
+  knob.position.set(0.022, 0, R);
+  hinge.add(door, knob);
+  // A stone step.
+  const step = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.2, 0.025, 24, 1, false, 0, Math.PI), flat(0xa89c86, {roughness: 1}));
+  onFace(step, 0.012, 0, 0.0);
+
+  // Round windows with a cross of mullions, glowing warm, each with a flower box.
+  const flowers = [0xe24a4a, 0xf2c94c, 0xd96fd1, 0xffffff, 0xf28c28, 0x9b6ad6];
+  const flowerMats = flowers.map((c) => flat(c, {roughness: 0.6}));
+  const bloom = new THREE.SphereGeometry(1, 6, 5);
+  const flower = (x: number, y: number, z: number, r = 0.02) => {
+    const m = new THREE.Mesh(bloom, flowerMats[(Math.random() * flowerMats.length) | 0]);
+    m.position.set(x, y, z);
+    m.scale.setScalar(r);
+    root.add(m);
+  };
+  for (const z of [0.47, -0.47]) {
+    const wy = 0.25;
+    onFace(new THREE.Mesh(new THREE.CircleGeometry(0.078, 28).rotateY(Math.PI / 2), flat(0xf3d58e, {emissive: 0x8a5a14, emissiveIntensity: 0.6, roughness: 0.3})), wy, z, 0.008);
+    onFace(new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.013, 8, 28).rotateY(Math.PI / 2), timber), wy, z, 0.014);
+    onFace(new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.16, 0.012), timber), wy, z, 0.012);
+    onFace(new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, 0.16), timber), wy, z, 0.012);
+    onFace(new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.035, 0.18), rustic), wy - 0.1, z, 0.025);
+    for (let i = 0; i < 7; i++) flower(F + 0.03 + Math.random() * 0.02, wy - 0.075, z - 0.075 + i * 0.025, 0.016);
+  }
+  // A lantern by the door.
+  onFace(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.03), flat(0xffd27a, {emissive: 0xffb54a, emissiveIntensity: 0.8})), Y + 0.17, 0.27, 0.03);
+
+  // The chimney, up through the turf, and a few shrubs and wildflowers on the bank.
+  const chX = -0.2;
+  const chZ = 0.42;
+  const chY = surface(chX, chZ);
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.058, 0.26, 12), new THREE.MeshStandardMaterial({map: stoneTexture(1), roughness: 0.95}));
+  chimney.position.set(chX, chY + 0.07, chZ);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 12), flat(0x7d7366));
+  cap.position.set(chX, chY + 0.21, chZ);
+  const chimneyTop = new THREE.Object3D();
+  chimneyTop.position.set(chX, chY + 0.24, chZ);
+  root.add(chimney, cap, chimneyTop);
+  const leaves = leafMat();
+  for (const [x, z, r] of [[0.12, 0.82, 0.09], [0.15, -0.8, 0.1], [-0.05, 0.98, 0.08], [-0.6, -0.4, 0.11], [-0.75, 0.5, 0.1]] as const) {
+    const c = clump(r, leaves, 0x3f6e2a, 0x6a9a3e);
+    c.position.set(x, surface(x, z) + r * 0.3, z);
+    root.add(c);
+  }
+  for (let i = 0; i < 40; i++) {
+    const x = cx - 0.8 + Math.random() * (F - cx + 0.75);
+    const z = (Math.random() * 2 - 1) * 1.1;
+    const y = surface(x, z);
+    if (y > 0.05 && x < F - 0.04) flower(x, y + 0.005, z, 0.014);
+  }
+
+  // The garden: stepping stones to the gate, flower beds either side,
+  // vegetables on one side and a bench on the other.
+  const G = F + 0.95; // fence line
+  const stoneMat = flat(0xb5a88e, {roughness: 1});
+  for (let x = F + 0.12; x < G - 0.05; x += 0.13) {
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.052, 0.015, 10), stoneMat);
+    s.position.set(x, 0.007, (Math.random() - 0.5) * 0.04);
+    s.scale.set(1, 1, 0.8 + Math.random() * 0.3);
+    root.add(s);
+  }
+  for (let i = 0; i < 70; i++) {
+    const side = i % 2 ? 1 : -1;
+    flower(F + 0.1 + Math.random() * (G - F - 0.2), 0.025, side * (0.1 + Math.random() * 0.2), 0.02);
+  }
+  for (let i = 0; i < 12; i++) {
+    const side = i % 2 ? 1 : -1;
+    const b = clump(0.04, leaves, 0x3f6e2a, 0x6a9a3e);
+    b.position.set(F + 0.12 + Math.random() * (G - F - 0.25), 0.02, side * (0.14 + Math.random() * 0.14));
+    root.add(b);
+  }
+  const soil = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.02, 0.42), flat(0x5b4330, {roughness: 1}));
+  soil.position.set(F + 0.5, 0.01, -0.62);
+  root.add(soil);
+  const cabbage = [flat(0x6fa64a, {roughness: 0.8}), flat(0x8fbf5a, {roughness: 0.8})];
+  for (let r = 0; r < 4; r++) {
+    for (let i = 0; i < 6; i++) {
+      const c = new THREE.Mesh(bloom, cabbage[(r + i) % 2]);
+      c.position.set(F + 0.24 + i * 0.1, 0.035, -0.47 - r * 0.1);
+      c.scale.set(0.034, 0.028, 0.034);
+      root.add(c);
+    }
+  }
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.015, 0.26), rustic);
+  seat.position.set(F + 0.12, 0.075, 0.62);
+  root.add(seat);
+  for (const z of [0.52, 0.72]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.015), rustic);
+    leg.position.set(F + 0.12, 0.035, z);
+    root.add(leg);
+  }
+
+  // A split-rail fence along the front, with a gate on the path.
+  for (let z = -0.9; z <= 0.91; z += 0.18) {
+    if (Math.abs(z) < 0.08) continue;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.2, 0.03), rustic);
+    post.position.set(G, 0.1, z);
+    post.rotation.z = (Math.random() - 0.5) * 0.08;
     root.add(post);
   }
-  const gate = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.12, 0.17), fenceMat);
-  gate.position.set(1.55, 0.09, 0);
-  const flowerCols = [0xe24a4a, 0xf2c94c, 0xd96fd1, 0xffffff, 0xf28c28];
-  for (let i = 0; i < 26; i++) {
-    const f = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), flat(flowerCols[i % flowerCols.length], {roughness: 0.6}));
-    const side = i % 2 ? 1 : -1;
-    f.position.set(0.85 + Math.random() * 0.65, 0.03, side * (0.13 + Math.random() * 0.12));
-    root.add(f);
+  for (const side of [1, -1]) {
+    for (const y of [0.08, 0.15]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.82), rustic);
+      rail.position.set(G, y, side * 0.5);
+      root.add(rail);
+    }
+    const gatepost = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.25, 0.036), rustic);
+    gatepost.position.set(G, 0.125, side * 0.1);
+    root.add(gatepost);
   }
-  root.add(frame, dark, hinge, chimney, path, gate);
-  return {root, parts: {door: hinge, chimney}};
+  for (const y of [0.06, 0.16]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.016, 0.16), rustic);
+    bar.position.set(G, y, 0);
+    root.add(bar);
+  }
+  const brace = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.016, 0.19), rustic);
+  brace.position.set(G, 0.11, 0);
+  brace.rotation.x = 0.6;
+  root.add(brace);
+
+  return {root, parts: {door: hinge, chimneyTop}};
+}
+
+/**
+ * A hobbit: short, curly-haired, in a mustard waistcoat over a white shirt,
+ * brown breeches and big bare feet. Jointed like person().
+ */
+export function hobbit(): Jointed {
+  const j = person({shirt: 0xc08a2e, legs: 0x6b5233, hair: 0x5a3519, bare: true, short: true, skin: 0xeab896});
+  const sleeve = flat(0xf3eee2, {roughness: 0.8});
+  for (const arm of [j.parts.armL, j.parts.armR]) (arm.children[0] as THREE.Mesh).material = sleeve;
+  const hair = flat(0x5a3519, {roughness: 1});
+  const curl = new THREE.SphereGeometry(0.032, 8, 6);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    if (Math.cos(a) > 0.55) continue; // leave the face clear
+    const c = new THREE.Mesh(curl, hair);
+    c.position.set(Math.cos(a) * 0.082 - 0.01, 0.02 + (i % 3) * 0.022, Math.sin(a) * 0.082);
+    j.parts.head.add(c);
+  }
+  for (const leg of [j.parts.legL, j.parts.legR]) {
+    const foot = leg.children[1];
+    foot.scale.set(1.6, 1.2, 1.5);
+    foot.position.x += 0.03;
+  }
+  const brass = flat(0xd9b24a, {metalness: 0.8, roughness: 0.3});
+  for (const y of [0.13, 0.2, 0.27]) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), brass);
+    b.position.set(0.092, y, 0);
+    j.parts.hips.add(b);
+  }
+  return j;
 }
 
 // ── forest ─────────────────────────────────────────────────────────────

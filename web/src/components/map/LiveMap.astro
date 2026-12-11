@@ -151,7 +151,7 @@ const recordings = Object.values(SOUNDS);
       <details>
         <summary>Map data</summary>
         <span>Drawn live from data, not imagery. Elevation and seafloor: AWS Terrain Tiles (SRTM, GMTED, ETOPO1; contains data sourced from the LINZ Data Service, CC BY 4.0). Land cover and inlet shorelines classified from Landsat Global WELD (USGS/NASA). Lakes: Natural Earth. Projection: NZTM2000. Animals and people are illustrative.{recordings.length > 0 && (
-          <> Animal sounds are field recordings: {recordings.map((r, i) => (
+          <> Animal sounds and music are recordings:{recordings.map((r, i) => (
             <>{i > 0 && '; '}<a href={r.source} target="_blank" rel="noopener">{r.what}</a>, {r.author} ({r.licence})</>
           ))}. Recordings trimmed and levelled for the map.</>
         )}</span>

@@ -568,6 +568,10 @@ export async function mountLiveMap(root: HTMLElement) {
       return uniforms.uExag.value;
     },
     sound,
+    view() {
+      const v = currentView();
+      return {polar: v.polar, azimuth: v.azimuth};
+    },
   };
   const life: Vignette[] = LIFE.map((info) => createVignette(info, world));
   life.forEach((v) => {

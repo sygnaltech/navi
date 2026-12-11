@@ -26,6 +26,8 @@ export interface LifeWorld {
   toWorld(lat: number, lon: number): {x: number; z: number};
   exag: number;
   sound: Soundscape;
+  /** The camera's tilt from straight down and its bearing (radians), as OrbitControls has them. */
+  view(): {polar: number; azimuth: number};
 }
 
 export type LifeInfo = {
@@ -46,7 +48,8 @@ export type LifeInfo = {
 };
 
 const TAU = Math.PI * 2;
-const rand = (a: number, b: number) => a + Math.random() * (b - a);
+const UP = new THREE.Vector3(0, 1, 0);
+const rand =(a: number, b: number) => a + Math.random() * (b - a);
 const ease = (t: number) => t * t * (3 - 2 * t);
 const clamp = THREE.MathUtils.clamp;
 
@@ -1540,57 +1543,126 @@ class Kiwi extends Vignette {
   }
 }
 
-/** Bag End: a hobbit steps out of a round green door and wanders to the gate. */
+/**
+ * Bag End: a hobbit hole in its bank. The round green door opens, a hobbit
+ * steps out, crosses to stand beside it and waves, then goes back in.
+ *
+ * The scene turns to face the camera, and leans up toward it when the map is
+ * seen from above (like a pop-up book), so the door and the hobbit read from
+ * any angle and it never looks like a ball on a stick from overhead.
+ */
 class Hobbiton extends Vignette {
   private hole = M.hobbitHole();
-  private hobbit = M.prepWalk(M.person({shirt: 0x3f6b2c, legs: 0x8a6b45, hair: 0x5a3519, bare: true, short: true, skin: 0xe8b894}));
-  private smoke = new Particles(120, 'steam');
+  private hobbit = M.prepWalk(M.hobbit());
+  private smoke = new Particles(140, 'steam');
   private rate = new Rate();
-  private t = rand(0, 5);
+  private t = rand(4, 10);
+  private yaw = NaN;
+  private tilt = 0;
+  private readonly chimney = new THREE.Vector3();
+  private readonly slope = new THREE.Vector3(0, 1, 0);
+  private readonly lean = new THREE.Quaternion();
+  private readonly turn = new THREE.Euler(0, 0, 0, 'YZX');
+  private static readonly SCALE = 0.75;
 
   constructor(info: LifeInfo, world: LifeWorld) {
     super(info, world, false);
-    this.hole.root.rotation.y = -Math.PI / 2; // door faces south, toward the default camera
-    this.hobbit.root.scale.setScalar(0.24);
+    this.hole.root.scale.setScalar(Hobbiton.SCALE);
+    this.hobbit.root.scale.setScalar(0.3);
     this.hole.root.add(this.hobbit.root);
     this.smoke.color = 0xd9d6d0;
     this.smoke.drag = 0.4;
-    this.smoke.wind.set(0.08, 0, 0.03);
-    this.smoke.opacity = 0.6;
+    this.smoke.wind.set(0.06, 0, 0.03);
+    this.smoke.opacity = 0.55;
     this.group.add(this.hole.root, this.smoke.points);
-    this.hole.root.scale.setScalar(0.7);
   }
 
   update(dt: number) {
     this.t += dt;
-    const c = this.t % 18;
-    const door = this.hole.parts.door as THREE.Object3D;
-    const root = this.hobbit.root;
-    const p = this.hobbit.parts;
-    // 0-1 door opens, 1-5 walk to the gate, 5-8 lean on the gate and wave,
-    // 8-12 walk back, 12-13 door closes, then a quiet spell.
-    door.rotation.y = c < 1 ? -1.7 * ease(c) : c < 12 ? -1.7 : c < 13 ? -1.7 * (1 - ease(c - 12)) : 0;
-    root.visible = c > 0.6 && c < 12.4;
-    if (c < 5) {
-      const u = ease(clamp((c - 0.6) / 4.4, 0, 1));
-      root.position.set(0.72 + u * 0.75, 0.0, 0);
-      root.rotation.y = 0;
-      M.walk(p, c * 7, 0.55);
-    } else if (c < 8) {
-      root.position.set(1.47, 0, 0);
-      M.walk(p, 0, 0);
-      p.armR.rotation.x = 2.6 + Math.sin(c * 9) * 0.35;
-    } else {
-      const u = ease(clamp((c - 8) / 4, 0, 1));
-      root.position.set(1.47 - u * 0.75, 0, 0);
-      root.rotation.y = Math.PI;
-      p.armR.rotation.x = 0;
-      M.walk(p, c * 7, 0.55);
+    const root = this.hole.root;
+
+    // Turn the door toward the camera; lean up toward it when looking down.
+    const v = this.world.view();
+    const want = v.azimuth - Math.PI / 2;
+    if (Number.isNaN(this.yaw)) this.yaw = want;
+    const d = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
+    const k = Math.min(1, dt * 4);
+    this.yaw += d * k;
+    this.tilt += (clamp((1.0 - v.polar) * 0.85, 0, 0.8) - this.tilt) * k;
+    // And sit on the slope of the land under it, so the lawn neither sinks
+    // into a hillside nor floats off it.
+    const r = 1.2 * Hobbiton.SCALE * this.s;
+    const ex = this.world.exag / 1000;
+    const {x: ax, z: az} = this.anchor;
+    const land = (x: number, z: number) => Math.max(this.world.height(x, z), 0) * ex;
+    const gx = (land(ax + r, az) - land(ax - r, az)) / (2 * r);
+    const gz = (land(ax, az + r) - land(ax, az - r)) / (2 * r);
+    this.slope.lerp(new THREE.Vector3(-gx, 1, -gz).normalize(), k).normalize();
+    this.lean.setFromUnitVectors(UP, this.slope);
+    // Then lift it clear of any rise under the lawn; the lawn's rolled rim
+    // covers the gap where the land falls away.
+    const h0 = land(ax, az);
+    let rise = 0;
+    for (const f of [0.5, 1]) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU;
+        const dx = Math.cos(a) * r * f;
+        const dz = Math.sin(a) * r * f;
+        rise = Math.max(rise, land(ax + dx, az + dz) - (h0 + gx * dx + gz * dz));
+      }
     }
-    // Smoke from the chimney.
-    const ch = new THREE.Vector3(-0.15, 0.7, 0.2).applyEuler(this.hole.root.rotation).multiplyScalar(0.7);
-    for (let k = this.rate.take(5, dt); k > 0; k--) this.smoke.emit(ch.x, ch.y, ch.z, rand(-0.01, 0.01), rand(0.06, 0.1), rand(-0.01, 0.01), rand(0.04, 0.06), rand(4, 6), 4);
-    this.focusLocal.set(0, 0.2, 0);
+    root.position.y += (rise / this.s - root.position.y) * k;
+    this.turn.set(0, this.yaw, this.tilt);
+    root.quaternion.setFromEuler(this.turn).premultiply(this.lean);
+
+    // A 26 s day: the door opens (0-1); out (0.7-3.6); beside the door,
+    // waving now and then (3.6-21); back in (21-23.6); the door shuts (23.4-24.4).
+    const c = this.t % 26;
+    const door = this.hole.parts.door;
+    door.rotation.y = c < 1 ? -1.35 * ease(c) : c < 23.4 ? -1.35 : c < 24.4 ? -1.35 * (1 - ease(c - 23.4)) : 0;
+    const h = this.hobbit;
+    const p = h.parts;
+    const F = M.HOLE_FACE;
+    const inside = new THREE.Vector3(F - 0.02, 0, 0);
+    const step = new THREE.Vector3(F + 0.2, 0, 0);
+    const spot = new THREE.Vector3(F + 0.17, 0, 0.32);
+    const at = h.root.position;
+    let heading = 0;
+    p.armL.rotation.x = 0;
+    p.head.rotation.y = 0;
+    if (c < 3.6) {
+      const u = clamp((c - 0.7) / 2.9, 0, 1);
+      if (u < 0.6) at.lerpVectors(inside, step, ease(u / 0.6));
+      else {
+        at.lerpVectors(step, spot, ease((u - 0.6) / 0.4));
+        heading = u < 0.98 ? Math.PI / 2 : 0;
+      }
+      M.walk(p, c * 8, u > 0 && u < 1 ? 0.5 : 0);
+    } else if (c < 21) {
+      at.copy(spot);
+      M.walk(p, 0, 0);
+      // Wave for three seconds in every six; look about in between.
+      const w = (c - 3.6) % 6;
+      if (w < 3) p.armL.rotation.x = -2.55 - Math.sin(c * 9) * 0.38;
+      else p.head.rotation.y = Math.sin(c * 0.9) * 0.4;
+    } else {
+      const u = clamp((c - 21) / 2.6, 0, 1);
+      if (u < 0.4) {
+        at.lerpVectors(spot, step, ease(u / 0.4));
+        heading = -Math.PI / 2;
+      } else {
+        at.lerpVectors(step, inside, ease((u - 0.4) / 0.6));
+        heading = Math.PI;
+      }
+      M.walk(p, c * 8, u < 1 ? 0.5 : 0);
+    }
+    orient(h.root, heading, 0);
+    h.root.visible = c > 0.6 && c < 23.5;
+
+    // Smoke from the chimney, wherever the turn and lean have put it.
+    const ch = this.chimney.copy(this.hole.parts.chimneyTop.position).applyQuaternion(root.quaternion).multiplyScalar(Hobbiton.SCALE);
+    for (let n = this.rate.take(5, dt); n > 0; n--) this.smoke.emit(ch.x, ch.y, ch.z, rand(-0.01, 0.01), rand(0.06, 0.1), rand(-0.01, 0.01), rand(0.04, 0.06), rand(4, 6), 4);
+    this.focusLocal.set(0, 0.25, 0);
     this.smoke.update(dt, this.s);
   }
 }

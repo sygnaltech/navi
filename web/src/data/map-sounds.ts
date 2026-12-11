@@ -9,7 +9,7 @@
  * for: never add a recording without its author, licence and source.
  */
 
-export type SoundKey = 'sperm-whale' | 'humpback' | 'dolphins' | 'kiwi' | 'hoiho' | 'gannets' | 'albatross' | 'tui' | 'bellbird';
+export type SoundKey = 'sperm-whale' | 'humpback' | 'dolphins' | 'kiwi' | 'hoiho' | 'gannets' | 'albatross' | 'tui' | 'bellbird' | 'shire-tune';
 
 export type Recording = {
   /** File name in /map3d/sounds/. */
@@ -55,4 +55,11 @@ export const SOUNDS: Partial<Record<SoundKey, Recording>> = {
   },
   tui: {file: 'tui.m4a', what: 'Tūī', ...DOC},
   bellbird: {file: 'bellbird.m4a', what: 'Bellbird (korimako)', ...DOC},
+  // Music, not wildlife: a traditional tune, so the composition is public domain.
+  'shire-tune': {
+    file: 'shire-tune.m4a', what: 'Báidín Fheilimí (traditional Irish), tin whistle',
+    author: 'Jules Grandgagnage', licence: 'CC BY-SA 4.0',
+    source: 'https://commons.wikimedia.org/wiki/File:Baidin_Feidhlimidh_tinwhistleD.ogg',
+    level: 0.55, gap: [3, 6],
+  },
 };

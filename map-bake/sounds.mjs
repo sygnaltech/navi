@@ -44,6 +44,9 @@ const SOUNDS = [
   {key: 'tui', filter: 'highpass=f=300',
     // After the dropout at ~51 s; the opening has a handling burst.
     parts: [{url: `${DOC}tui-song-50.mp3`, from: 53, to: 140}]},
+  // The Shire's tune: the traditional Irish air Báidín Fheilimí on tin whistle.
+  {key: 'shire-tune', filter: 'highpass=f=200',
+    parts: [{url: 'https://upload.wikimedia.org/wikipedia/commons/7/71/Baidin_Feidhlimidh_tinwhistleD.ogg', from: 1.5, to: 51.3}]},
   {key: 'bellbird', filter: 'highpass=f=300',
     parts: [{url: `${DOC}bellbird-06.mp3`, from: 0.5, to: 90}]},
 ];

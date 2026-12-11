@@ -393,7 +393,7 @@ export class Soundscape {
       case 'shire':
         add(this.layer(out, 'pink', 'bandpass', 450, 0.1, 0.5, 0.06));
         add(this.every(1.2, 3.5, () => this.chirp(out)));
-        add(this.every(9.5, 9.5, () => this.whistleTune(out), 0.4));
+        add(this.recording('shire-tune', out, () => this.every(9.5, 9.5, () => this.whistleTune(out), 0.4)));
         break;
       case 'forest':
         // Leaves stirring high in the canopy, tūī, and under them a bellbird.
