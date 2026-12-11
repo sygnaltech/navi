@@ -57,13 +57,14 @@ export class Soundscape {
   }
 
   /** Start a place's soundscape (stopping any other). */
-  play(id: string, beds: Bed[]) {
+  /** `level` < 1 plays it quietly, under the tour's narration. */
+  play(id: string, beds: Bed[], level = 1) {
     if (!this.enabled || !this.ready || this.current?.id === id) return;
     this.stop();
     const ctx = this.ctx!;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    gain.gain.setTargetAtTime(1, ctx.currentTime, 0.18);
+    gain.gain.setTargetAtTime(level, ctx.currentTime, 0.18);
     gain.connect(this.master);
     const stops = beds.map((b) => this.bed(b, gain));
     this.current = {id, gain, stops};

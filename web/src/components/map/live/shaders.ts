@@ -20,19 +20,13 @@
  * to north (row 0 is the southern edge).
  */
 
-/** GLSL shared by every surface: noise, colour, the sea, haze, grading. */
-const common = /* glsl */ `
-uniform sampler2D uHeight;    // metres, half float, full mip chain
-uniform vec2 uSize;           // map size in km
-uniform vec2 uTexel;          // 1 / heightmap size
-uniform float uCell;          // metres per heightmap texel
-uniform vec3 uSun;            // unit vector toward the sun
-uniform float uTheme;         // 0 New Zealand .. 1 Middle-earth
-uniform float uTime;
-uniform float uFogStart;      // km from the camera where haze begins
-uniform vec3 uHorizon;        // sRGB
-uniform vec3 uZenith;         // sRGB
-
+/**
+ * Noise, and the terrain's fine relief: ridges and gullies below the 250 m
+ * heightmap, strongest on mountains, absent on flats and at the coast. The
+ * vertex shader displaces the mesh by it and the fragment shader lights it,
+ * so both must use this one function.
+ */
+const noise = /* glsl */ `
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -55,6 +49,35 @@ float fbm(vec2 p) {
   }
   return s;
 }
+// Metres of relief to add at world km wp, on ground at height h.
+float fineRelief(vec2 wp, float h) {
+  float rug = 0.18 + 0.82 * smoothstep(150.0, 1300.0, h);
+  float s = 0.0;
+  float a = 0.5;
+  vec2 p = wp * 1.4;
+  for (int i = 0; i < 4; i++) {
+    float r = 1.0 - abs(vnoise(p) * 2.0 - 1.0); // ridged: sharp crests, soft gullies
+    s += a * r * r;
+    p = p * 2.1 + vec2(5.3, 1.7);
+    a *= 0.5;
+  }
+  return (s - 0.33) * 110.0 * rug * smoothstep(4.0, 40.0, h);
+}
+`;
+
+/** GLSL shared by every surface: noise, colour, the sea, haze, grading. */
+const common = /* glsl */ `
+${noise}
+uniform sampler2D uHeight;    // metres, half float, full mip chain
+uniform vec2 uSize;           // map size in km
+uniform vec2 uTexel;          // 1 / heightmap size
+uniform float uCell;          // metres per heightmap texel
+uniform vec3 uSun;            // unit vector toward the sun
+uniform float uTheme;         // 0 New Zealand .. 1 Middle-earth
+uniform float uTime;
+uniform float uFogStart;      // km from the camera where haze begins
+uniform vec3 uHorizon;        // sRGB
+uniform vec3 uZenith;         // sRGB
 
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 
@@ -162,11 +185,12 @@ vec3 grade(vec3 c) {
 `;
 
 export const terrainVertex = /* glsl */ `
+${noise}
 uniform sampler2D uHeight;
 uniform vec2 uSize;
 uniform float uExag;
 attribute float aSkirt;   // km to drop this vertex (edge skirts hide LOD cracks)
-attribute float aLod;     // mip level matching this mesh's vertex spacing
+attribute float aLod;     // log2(vertex spacing / heightmap cell): -1 is finer than the data
 
 varying vec2 vUv;
 varying vec3 vWorld;
@@ -175,7 +199,9 @@ void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   vec2 uv = vec2(world.x / uSize.x + 0.5, 0.5 - world.z / uSize.y);
   vUv = uv;
-  float h = textureLod(uHeight, uv, aLod).r;
+  float h = textureLod(uHeight, uv, max(aLod, 0.0)).r;
+  // Fine relief stands up in the geometry where the mesh is dense enough.
+  if (h > 0.0) h += fineRelief(world.xz, h) * (1.0 - smoothstep(0.0, 1.5, aLod));
   world.y = max(h, 0.0) * uExag * 0.001 - aSkirt * (0.4 + 0.25 * uExag);
   vWorld = world.xyz;
   gl_Position = projectionMatrix * viewMatrix * world;
@@ -237,7 +263,17 @@ vec3 shadeNZ(float h, vec4 cover, vec3 extra, float landA, float lakeA, float lo
 
   vec2 g = slopeAt(vUv, lod);
   vec2 gBroad = slopeAt(vUv, lod + 3.0);
-  float slope = degrees(atan(length(g)));
+  // The fine relief the vertex shader raised (see fineRelief), as a slope:
+  // lit per pixel, even where the mesh is too coarse to raise it.
+  float fr = (1.0 - smoothstep(30.0, 260.0, dist)) * step(0.0, h);
+  vec2 gr = vec2(0.0);
+  if (fr > 0.0) {
+    float de = 0.03; // km
+    gr = vec2(fineRelief(wp + vec2(de, 0.0), h) - fineRelief(wp - vec2(de, 0.0), h),
+              fineRelief(wp + vec2(0.0, de), h) - fineRelief(wp - vec2(0.0, de), h)) / (2.0 * de * 1000.0) * fr;
+  }
+  // Crags too steep to hold snow break through as rock.
+  float slope = degrees(atan(length(g + gr * 1.6)));
   vec3 nTrue = normalFrom(g, 1.0);
   float northFacing = -nTrue.z / max(length(nTrue.xz), 1e-4);
 
@@ -272,7 +308,7 @@ vec3 shadeNZ(float h, vec4 cover, vec3 extra, float landA, float lakeA, float lo
 
   // Lighting. The fine-scale slope is boosted against the broad trend, so
   // ridges and gullies read at any relief setting.
-  vec2 gLit = g + (g - gBroad) * 0.7;
+  vec2 gLit = g + (g - gBroad) * 0.7 + gr;
   vec3 n = normalFrom(gLit, uExag);
   // Ground texture below the heightmap's resolution, as a normal tilt; fades
   // out with distance before it can alias.
@@ -280,7 +316,7 @@ vec3 shadeNZ(float h, vec4 cover, vec3 extra, float landA, float lakeA, float lo
   float e = 0.05;
   vec2 q = wp * 8.0;
   vec2 gd = vec2(fbm(q + vec2(e, 0.0)) - fbm(q - vec2(e, 0.0)), fbm(q + vec2(0.0, e)) - fbm(q - vec2(0.0, e)));
-  n = normalize(n + vec3(gd.x, 0.0, gd.y) * near * (0.5 + 1.8 * rocky) * (1.0 - snow * 0.6));
+  n = normalize(n + vec3(gd.x, 0.0, gd.y) * near * (0.25 + 1.0 * rocky) * (1.0 - snow * 0.6));
 
   float diffuse = max(dot(n, uSun), 0.0);
   float shadow = sunShadow(vUv, h, lod);
@@ -290,7 +326,13 @@ vec3 shadeNZ(float h, vec4 cover, vec3 extra, float landA, float lakeA, float lo
   vec3 sunLight = vec3(1.0, 0.93, 0.80) * 3.1;
   vec3 skyLight = lin(vec3(0.55, 0.70, 0.95)) * 1.05 * (0.6 + 0.4 * n.y);
   vec3 bounce = albedo * vec3(0.25, 0.22, 0.15) * max(-n.y + 0.4, 0.0);
-  vec3 land = albedo * (sunLight * diffuse * shadow + skyLight * skyVis * cavity) + bounce * 0.3;
+  // Faces turned from the sun keep their form: a cool fill from the opposite
+  // sky, and the fine relief's gullies darkened (its crests caught).
+  vec3 fillDir = normalize(vec3(-uSun.x, 0.55, -uSun.z));
+  float fill = max(dot(n, fillDir), 0.0);
+  float rel = fr > 0.0 ? fineRelief(wp, h) : 0.0;
+  float gully = mix(1.0, 0.62 + 0.5 * smoothstep(-45.0, 45.0, rel), fr);
+  vec3 land = albedo * (sunLight * diffuse * shadow + (skyLight * skyVis * cavity + lin(vec3(0.42, 0.52, 0.72)) * 0.55 * fill) * gully) + bounce * 0.3;
   vec3 V = normalize(cameraPosition - vWorld);
   land += snow * pow(max(dot(reflect(-uSun, n), V), 0.0), 20.0) * 0.35 * shadow;
 
@@ -306,7 +348,7 @@ vec3 shadeNZ(float h, vec4 cover, vec3 extra, float landA, float lakeA, float lo
   vec3 water = shadeWater(body, wp, vWorld, mix(1.0, shadow, lakeA));
   // Surf: a broken white line along the shore, washing in.
   // Only the thin strip where the sea meets the shore, not every shallow bay.
-  float surfBand = smoothstep(-2.5, -0.3, h) * (1.0 - smoothstep(0.4, 1.2, extra.g * 127.5)) * (1.0 - lakeA) * (1.0 - landA);
+  float surfBand = smoothstep(-0.9, -0.15, h) * (1.0 - smoothstep(0.4, 1.2, extra.g * 127.5)) * (1.0 - lakeA) * (1.0 - landA);
   float wash = vnoise(wp * 3.0 + vec2(uTime * 0.25, 0.0)) * vnoise(wp * 11.0 - uTime * 0.3);
   float surfNear = 1.0 - smoothstep(10.0, 70.0, dist);
   water = mix(water, lin(vec3(0.95, 0.97, 0.98)) * (0.6 + 0.6 * max(uSun.y, 0.0)), surfBand * smoothstep(0.2, 0.5, wash) * surfNear * 0.7);

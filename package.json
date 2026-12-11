@@ -1,7 +1,7 @@
 {
   "name": "tournewzealand-com",
   "type": "module",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "private": true,
   "description": "www.tournewzealand.com — repo root. The site is web/, the Studio is studio/; schema/, config/, project.jsonc and migration-scripts/ are shared by both.",
   "scripts": {
@@ -37,7 +37,9 @@
     "test:templates": "node --experimental-strip-types migration-scripts/test-templates.mjs",
     "seams:sync": "node migration-scripts/sync-seams.mjs",
     "//map:bake": "Rebuilds web/public/map/ (the /explore tiles) from public elevation and imagery data. CPU only; needs Python with numpy, scipy and Pillow.",
-    "map:bake": "python map-bake/run.py"
+    "map:bake": "python map-bake/run.py",
+    "//tour:voice": "Speaks the /explore3 tour (web/src/data/map-tour.json) into web/public/map3d/tour/ with OpenAI's speech API. Needs OPENAI_API_KEY in the shell; skips stops whose text is unchanged; --force redoes all.",
+    "tour:voice": "node map-bake/tour_voice.mjs"
   },
   "dependencies": {
     "jsonc-parser": "^3.3.1"

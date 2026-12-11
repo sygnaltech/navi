@@ -21,6 +21,7 @@ import {oceanFragment, oceanVertex, skyFragment, skyVertex, terrainFragment, ter
 import {Soundscape} from './life/audio';
 import {Particles} from './life/particles';
 import {LIFE, createVignette, type LifeWorld, type Vignette} from './life/vignettes';
+import {Tour, type TourStop} from './tour';
 
 const KM = RES / 1000;
 const W_KM = WIDTH * KM;
@@ -287,10 +288,12 @@ export async function mountLiveMap(root: HTMLElement) {
 
   // ── terrain: chunks at five levels of detail ───────────────────────────
   const cellKm = terrain.cellM / 1000;
-  const levels = [256, 128, 64, 32, 16]
+  // Down to half the data's cell (125 m) near the camera, where the fine
+  // relief is raised in the geometry.
+  const levels = [512, 256, 128, 64, 32, 16]
     .map((segs) => ({segs, spacing: CHUNK / segs}))
-    .filter((l) => l.spacing >= cellKm - 1e-6)
-    .map((l) => ({...l, geo: chunkGeometry(l.segs, Math.max(0, Math.log2(l.spacing / cellKm)))}));
+    .filter((l) => l.spacing >= cellKm / 2 - 1e-6)
+    .map((l) => ({...l, geo: chunkGeometry(l.segs, Math.log2(l.spacing / cellKm))}));
   const terrainMat = new THREE.ShaderMaterial({vertexShader: terrainVertex, fragmentShader: terrainFragment, uniforms, side: THREE.DoubleSide});
   const chunks: {mesh: THREE.Mesh; cx: number; cz: number}[] = [];
   for (let z = 0; z < H_KM; z += CHUNK) {
@@ -388,14 +391,21 @@ export async function mountLiveMap(root: HTMLElement) {
     return {target: controls.target.clone(), distance: spherical.radius, polar: spherical.phi, azimuth: spherical.theta};
   }
 
-  let anim: {from: View; to: View; t0: number; ms: number} | null = null;
+  let anim: {from: View; to: View; t0: number; ms: number; lift: number} | null = null;
+  /** The tour's current close shot: push in low, then circle the subject. */
+  let cine: {stop: TourStop; place: THREE.Vector3; t0: number; ms: number; from: View | null; held: number} | null = null;
+  const follow = new THREE.Vector3();
+  /** Fly to a view. Long hops arc up and over, like a plane, not a pan. */
   function animateTo(to: Partial<View>, ms = 1100) {
     const from = currentView();
     const target = {...from, ...to, target: to.target ?? from.target};
     let d = target.azimuth - from.azimuth;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     target.azimuth = from.azimuth + d;
-    anim = {from, to: target, t0: performance.now(), ms};
+    const hop = from.target.distanceTo(target.target);
+    const high = Math.max(from.distance, target.distance);
+    const lift = hop > high * 0.6 ? Math.log(Math.min(hop * 1.1, controls.maxDistance) / high) : 0;
+    anim = {from, to: target, t0: performance.now(), ms, lift: Math.max(0, lift)};
   }
   const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -567,6 +577,7 @@ export async function mountLiveMap(root: HTMLElement) {
 
   let hovered: Vignette | null = null;
   let pinned: Vignette | null = null; // tapped on touch screens
+  let featured: Vignette | null = null; // shown by the tour
   function renderCard(v: Vignette) {
     const needsTap = sound.enabled && !sound.ready;
     card.innerHTML = `<span class="x3-card__what">${esc(v.info.what)}</span><span class="x3-card__name">${esc(v.info.name)}</span><span class="x3-card__blurb">${esc(v.info.blurb)}</span>${
@@ -576,11 +587,13 @@ export async function mountLiveMap(root: HTMLElement) {
   function setHover(v: Vignette | null) {
     if (v === hovered) return;
     hovered = v;
-    mapEl.classList.toggle('is-over-life', !!v);
+    mapEl.classList.toggle('is-over-life', !!v && v !== featured);
     if (v) {
       renderCard(v);
-      card.hidden = false;
-      sound.play(v.info.id, v.info.beds);
+      // On the tour the caption tells the story; keep the shot clear.
+      card.hidden = v === featured;
+      // Under the tour's narration, the scene's sounds play quietly.
+      sound.play(v.info.id, v.info.beds, v === featured ? 0.3 : 1);
     } else {
       card.hidden = true;
       sound.stop();
@@ -608,7 +621,9 @@ export async function mountLiveMap(root: HTMLElement) {
     sound.enabled = !sound.enabled;
     localStorage.setItem('nzx-sound', sound.enabled ? 'on' : 'off');
     if (!sound.enabled) sound.stop();
-    else if (hovered) sound.play(hovered.info.id, hovered.info.beds);
+    else if (hovered) sound.play(hovered.info.id, hovered.info.beds, hovered === featured ? 0.3 : 1);
+    // Mute means everything, the tour's narration included.
+    tour.setMuted(!sound.enabled);
     if (hovered) renderCard(hovered);
     renderSoundBtn();
   });
@@ -644,6 +659,54 @@ export async function mountLiveMap(root: HTMLElement) {
   });
 
   setTheme(theme, true);
+
+  // ── the narrated tour ──────────────────────────────────────────────────
+  const tourEl = root.querySelector<HTMLElement>('[data-tour]')!;
+  const q = <T extends HTMLElement>(sel: string) => tourEl.querySelector<T>(sel)!;
+  const tour = new Tour(
+    {
+      flyTo(view, ms) {
+        if (theme !== 'nz') setTheme('nz');
+        cine = null;
+        const w = toWorld(view.lat, view.lon);
+        animateTo({target: new THREE.Vector3(w.x, groundY(w.x, w.z), w.z), distance: view.distance, polar: view.polar, azimuth: view.azimuth}, ms);
+      },
+      shoot(stop, seconds) {
+        const w = toWorld(stop.view.lat, stop.view.lon);
+        cine = {stop, place: new THREE.Vector3(w.x, 0, w.z), t0: 0, ms: seconds * 1000, from: null, held: 0};
+      },
+      hold(on) {
+        if (!cine) return;
+        const now = performance.now();
+        if (on && !cine.held) cine.held = now;
+        else if (!on && cine.held) {
+          // Pick the shot up from wherever the viewer left the camera.
+          cine.t0 += now - cine.held;
+          cine.from = null;
+          cine.held = 0;
+        }
+      },
+      feature(id) {
+        featured = id ? (life.find((v) => v.info.id === id) ?? null) : null;
+        if (!featured) setHover(null);
+      },
+      unlockAudio: unlock,
+    },
+    {
+      root,
+      play: q<HTMLButtonElement>('[data-tour-play]'),
+      prev: q<HTMLButtonElement>('[data-tour-prev]'),
+      next: q<HTMLButtonElement>('[data-tour-next]'),
+      close: q<HTMLButtonElement>('[data-tour-close]'),
+      title: q('[data-tour-title]'),
+      text: q('[data-tour-text]'),
+      count: q('[data-tour-count]'),
+      dots: q('[data-tour-dots]'),
+    },
+  );
+  tour.setMuted(!sound.enabled);
+  // Taking hold of the map pauses the tour; Play picks it up again.
+  renderer.domElement.addEventListener('pointerdown', () => tour.pause());
 
   // ── resize ─────────────────────────────────────────────────────────────
   function resize() {
@@ -689,17 +752,18 @@ export async function mountLiveMap(root: HTMLElement) {
   function updateLife(dt: number, t: number) {
     lifeScreen.clear();
     const shown: {x: number; y: number}[] = [];
-    const order = [...life].sort((a, b) => a.info.priority - b.info.priority);
+    const order = [...life].sort((a, b) => (a === featured ? -1 : b === featured ? 1 : a.info.priority - b.info.priority));
     for (const v of order) {
       const dist = camera.position.distanceTo(v.group.position.set(v.anchor.x, v.baseY, v.anchor.z));
-      let ok = v.info.theme === theme && uniforms.uTheme.value === (theme === 'me' ? 1 : 0);
-      if (ok && v.info.maxDistance && dist > v.info.maxDistance) ok = false;
+      const star = v === featured;
+      let ok = star || (v.info.theme === theme && uniforms.uTheme.value === (theme === 'me' ? 1 : 0));
+      if (ok && !star && v.info.maxDistance && dist > v.info.maxDistance) ok = false;
       if (ok) {
         v3.set(v.anchor.x, v.baseY, v.anchor.z);
         ok = project(v3, scr);
       }
       // Keep scenes apart on screen; the more important one wins.
-      if (ok && shown.some((p) => Math.hypot(p.x - scr.x, p.y - scr.y) < 64)) ok = false;
+      if (ok && !star && shown.some((p) => Math.hypot(p.x - scr.x, p.y - scr.y) < 64)) ok = false;
       v.group.visible = ok;
       if (!ok) {
         if (hovered === v && pinned !== v) setHover(null);
@@ -714,7 +778,8 @@ export async function mountLiveMap(root: HTMLElement) {
       project(f, scr);
       lifeScreen.set(v, {x: scr.x, y: scr.y, r: Math.max(26, s * pxPerKm(dist) * 0.75)});
     }
-    if (!pinned) {
+    if (featured) setHover(featured);
+    else if (!pinned) {
       const hit = pointer.inside && !pointer.buttons ? pick(pointer.x, pointer.y) : null;
       setHover(hit);
     }
@@ -781,6 +846,50 @@ export async function mountLiveMap(root: HTMLElement) {
     }
   }
 
+  /**
+   * The tour's close shot, like a film crew's: over the first third it pushes
+   * in from the establishing shot and drops low toward the horizon, then it
+   * keeps creeping closer while it circles. With a featured animal, the
+   * camera keeps it framed, gently, the way a wildlife camera follows.
+   */
+  /** World y of the ground or sea surface at world km. */
+  function groundY(x: number, z: number) {
+    return (Math.max(terrain.heightAt(x, z), 0) * uniforms.uExag.value) / 1000;
+  }
+
+  function runShot(now: number, dt: number) {
+    const c = cine!;
+    if (!c.from) {
+      c.from = currentView();
+      if (!c.t0) c.t0 = now;
+      follow.copy(c.from.target);
+    }
+    const p = THREE.MathUtils.clamp((now - c.t0) / c.ms, 0, 1);
+    const push = ease(Math.min(1, p / 0.38));
+    const goal = featured ? featured.focus() : c.place;
+    // Aim at the ground (or the sea) under the subject, not at sea level
+    // inside a mountain.
+    follow.lerp(v3.set(goal.x, groundY(goal.x, goal.z), goal.z), 1 - Math.exp(-dt * 1.6));
+    const close = c.stop.close;
+    const view: View = {
+      target: c.from.target.clone().lerp(follow, push),
+      distance: Math.exp(THREE.MathUtils.lerp(Math.log(c.from.distance), Math.log(close.distance), push)) * (1 - 0.18 * p),
+      polar: THREE.MathUtils.lerp(c.from.polar, close.polar, push),
+      azimuth: c.from.azimuth + close.orbit * (p * p * (3 - 2 * p)),
+    };
+    setView(view);
+    // Never through a mountain: lift the camera clear of the ground around it.
+    let ground = 0;
+    for (const [ox, oz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      ground = Math.max(ground, groundY(camera.position.x + ox * view.distance * 0.08, camera.position.z + oz * view.distance * 0.08));
+    }
+    const clear = ground + Math.max(0.35, view.distance * 0.08);
+    if (camera.position.y < clear) {
+      camera.position.y = clear;
+      camera.lookAt(controls.target);
+    }
+  }
+
   const t0 = performance.now();
   let last = t0;
   function frame(now: number) {
@@ -798,11 +907,13 @@ export async function mountLiveMap(root: HTMLElement) {
       const {from, to} = anim;
       setView({
         target: from.target.clone().lerp(to.target, e),
-        distance: Math.exp(THREE.MathUtils.lerp(Math.log(from.distance), Math.log(to.distance), e)),
+        distance: Math.exp(THREE.MathUtils.lerp(Math.log(from.distance), Math.log(to.distance), e) + anim.lift * Math.sin(Math.PI * e)),
         polar: THREE.MathUtils.lerp(from.polar, to.polar, e),
         azimuth: THREE.MathUtils.lerp(from.azimuth, to.azimuth, e),
       });
       if (k >= 1) anim = null;
+    } else if (cine && !cine.held && tour.playing) {
+      runShot(now, dt);
     } else {
       controls.update();
     }

@@ -1,0 +1,114 @@
+{
+  "//": "The narrated tour of /explore3. Text is spoken as written; `view` is the establishing shot the camera flies to (distance in km, polar = tilt from straight down in radians, azimuth = bearing in radians); `close` is the shot it then pushes in to while the stop is spoken (orbit = radians it circles), following the featured `scene` if there is one. After editing any text, regenerate the voice: npm run tour:voice.",
+  "stops": [
+    {
+      "id": "welcome",
+      "title": "Aotearoa New Zealand",
+      "view": {"lat": -41.0, "lon": 172.9, "distance": 2100, "polar": 0.72, "azimuth": 0},
+      "close": {"distance": 1350, "polar": 0.95, "orbit": 0.35},
+      "text": "Kia ora, and welcome to Aotearoa New Zealand. Two main islands, a thousand six hundred kilometres from end to end, and almost every landscape on earth packed in between. Let's fly from the subtropical north to the fiords of the deep south, and meet some of the locals on the way."
+    },
+    {
+      "id": "bay-of-islands",
+      "title": "The Bay of Islands",
+      "view": {"lat": -35.12, "lon": 174.25, "distance": 95, "polar": 1.0, "azimuth": 0.4},
+      "close": {"distance": 11, "polar": 1.22, "orbit": 1.1},
+      "scene": "bay-of-islands",
+      "text": "We begin in the Bay of Islands, a hundred and forty-four of them, scattered across warm, sheltered water. Bottlenose and common dolphins are seen here on most trips. And further out, past Cape Brett, is some of the world's most famous big-game fishing: striped marlin, made legendary by the writer Zane Grey in the nineteen-twenties."
+    },
+    {
+      "id": "poor-knights",
+      "title": "Poor Knights Islands",
+      "view": {"lat": -35.47, "lon": 174.71, "distance": 60, "polar": 1.0, "azimuth": -0.3},
+      "close": {"distance": 9, "polar": 1.2, "orbit": 0.9},
+      "scene": "poor-knights",
+      "text": "Just down the coast, the Poor Knights Islands. A subtropical current wraps around these old volcanoes, and Jacques Cousteau counted them among the ten best dive sites in the world: arches, sea caves, and clouds of fish in a marine reserve."
+    },
+    {
+      "id": "hobbiton",
+      "title": "Hobbiton",
+      "view": {"lat": -37.86, "lon": 175.68, "distance": 30, "polar": 1.05, "azimuth": 0.2},
+      "close": {"distance": 4.5, "polar": 1.18, "orbit": 0.9},
+      "scene": "hobbiton",
+      "text": "Inland, among the green hills of the Waikato, is the Shire. The Hobbiton Movie Set has forty-four hobbit holes, every garden kept tended, every chimney ready to smoke, just as they were for the films."
+    },
+    {
+      "id": "rotorua",
+      "title": "Rotorua and Whakaari",
+      "view": {"lat": -38.0, "lon": 176.7, "distance": 230, "polar": 0.95, "azimuth": 0.6},
+      "close": {"distance": 7, "polar": 1.18, "orbit": 1.0},
+      "scene": "pohutu",
+      "text": "The ground is restless here. At Rotorua, Pōhutu geyser erupts up to thirty metres high, once or twice an hour, at the heart of a living Māori culture. And out to sea, Whakaari, White Island, our most active volcano, steams away offshore."
+    },
+    {
+      "id": "tongariro",
+      "title": "Tongariro",
+      "view": {"lat": -39.2, "lon": 175.6, "distance": 75, "polar": 1.05, "azimuth": 0.9},
+      "close": {"distance": 14, "polar": 1.2, "orbit": 1.2},
+      "scene": "ruapehu",
+      "text": "In the centre of the North Island stand three volcanoes. The Tongariro Alpine Crossing is our most famous day walk: nineteen kilometres over craters to the Emerald Lakes, beneath Ngāuruhoe, the mountain that played Mount Doom. In winter, Ruapehu's slopes become the country's biggest ski fields."
+    },
+    {
+      "id": "great-walks",
+      "title": "How the Great Walks work",
+      "view": {"lat": -40.85, "lon": 173.0, "distance": 110, "polar": 0.95, "azimuth": -0.2},
+      "close": {"distance": 22, "polar": 1.22, "orbit": 0.8},
+      "text": "Across the strait, the Abel Tasman Coast Track, one of New Zealand's eleven Great Walks. These are the country's premier multi-day hikes, run by the Department of Conservation. You walk hut to hut, carrying your own food and sleeping bag; the huts give you a bunk, water and shelter. In the summer season, from late October to April, every hut and campsite must be booked ahead, and the most popular tracks sell out within hours of opening."
+    },
+    {
+      "id": "kaikoura",
+      "title": "Kaikōura",
+      "view": {"lat": -42.45, "lon": 173.72, "distance": 90, "polar": 1.0, "azimuth": 0},
+      "close": {"distance": 9, "polar": 1.2, "orbit": 1.1},
+      "scene": "kaikoura",
+      "text": "At Kaikōura, an undersea canyon drops more than a kilometre, just offshore. Sperm whales feed in it all year round. Watch for the blow, angled forward and to the left, then the great tail rising as the whale dives. In winter, humpbacks pass through Cook Strait to the north, and some of them breach."
+    },
+    {
+      "id": "glaciers",
+      "title": "The Southern Alps",
+      "view": {"lat": -43.55, "lon": 170.25, "distance": 140, "polar": 1.0, "azimuth": 0.3},
+      "close": {"distance": 13, "polar": 1.2, "orbit": 1.0},
+      "scene": "franz-josef",
+      "text": "Now the Southern Alps, rising to Aoraki Mount Cook, three thousand seven hundred metres high. On the western side, Franz Josef Glacier falls almost to the rainforest. Helicopters land on the ice, high above the icefall, so you can walk among the blue ice caves."
+    },
+    {
+      "id": "queenstown",
+      "title": "Queenstown",
+      "view": {"lat": -45.03, "lon": 168.74, "distance": 55, "polar": 1.0, "azimuth": 0.4},
+      "close": {"distance": 8, "polar": 1.2, "orbit": 1.0},
+      "scene": "bungy",
+      "text": "Queenstown, the adventure capital. Commercial bungy jumping began here, in 1988, from the old Kawarau Bridge. The jet boat was invented in New Zealand for shallow rivers like these. And paragliders spiral down over Lake Wakatipu, with the Remarkables behind them."
+    },
+    {
+      "id": "fiordland",
+      "title": "Fiordland",
+      "view": {"lat": -44.65, "lon": 167.9, "distance": 60, "polar": 1.05, "azimuth": -0.4},
+      "close": {"distance": 7, "polar": 1.24, "orbit": 0.7},
+      "scene": "milford",
+      "text": "Fiordland. Milford Sound was carved by glaciers, and Mitre Peak rises almost seventeen hundred metres straight out of the water. After rain, a thousand waterfalls pour off the cliffs. The Milford Track, often called the finest walk in the world, ends right here."
+    },
+    {
+      "id": "otago",
+      "title": "Otago Peninsula",
+      "view": {"lat": -45.6, "lon": 170.8, "distance": 85, "polar": 1.0, "azimuth": 0.2},
+      "close": {"distance": 10, "polar": 1.2, "orbit": 1.1},
+      "scene": "taiaroa",
+      "text": "On the Otago Peninsula, royal albatross nest at Taiaroa Head, the only mainland colony in the world, with wings three metres across. Up the coast, hoiho, the yellow-eyed penguins, among the rarest on earth, waddle ashore in the late afternoon."
+    },
+    {
+      "id": "rakiura",
+      "title": "Rakiura Stewart Island",
+      "view": {"lat": -46.95, "lon": 167.9, "distance": 70, "polar": 1.0, "azimuth": 0},
+      "close": {"distance": 3.5, "polar": 1.18, "orbit": 1.0},
+      "scene": "rakiura",
+      "text": "And at the bottom of the map, Rakiura, Stewart Island. Most of it is national park, and it is one of the few places you can see a kiwi in the wild. The local tokoeka even forage on the beaches by day."
+    },
+    {
+      "id": "farewell",
+      "title": "Ka kite anō",
+      "view": {"lat": -41.0, "lon": 172.9, "distance": 2100, "polar": 0.72, "azimuth": 0},
+      "close": {"distance": 2300, "polar": 0.7, "orbit": 0.3},
+      "text": "That's our journey, from the Bay of Islands to Rakiura. Hover over anything on the map that moves, to see and hear it up close. Ka kite anō, see you again, in Aotearoa."
+    }
+  ]
+}
