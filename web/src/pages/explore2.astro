@@ -4,7 +4,7 @@
  * the tile-based `/explore`. Same data, same pins, same shell; the terrain is
  * rendered live from elevation and land-cover data instead of baked images.
  *
- * Not in the nav or sitemap: reachable by URL only.
+ * Not in the nav or sitemap, and `noindex`: reachable by URL only.
  */
 import Shell from '../layouts/Shell.astro';
 import MapTerrain from '../components/map/MapTerrain.astro';
@@ -26,6 +26,7 @@ const shell = await getShell();
   description="A live 3D map of New Zealand, rendered from real elevation data: the Great Walks, the Southern Alps, and the real Middle-earth."
   ogTitle="New Zealand in 3D"
   ogDescription="The Great Walks, the Southern Alps and the real Middle-earth, as live true-to-scale terrain."
+  noindex
   head={headFor(MAP_SOURCE)}
   body={mapPageBody()}
   shell={shell}

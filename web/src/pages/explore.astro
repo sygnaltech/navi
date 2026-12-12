@@ -5,8 +5,8 @@
  * Rendered into the ported `/map` page's shell (see lib/map/page-body.ts). The
  * old `/map` is untouched and still served by the catch-all route.
  *
- * Deliberately not in the nav or sitemap yet — it is reachable by URL only
- * until it replaces `/map`.
+ * Deliberately not in the nav or sitemap yet, and `noindex` — it is reachable
+ * by URL only until it replaces `/map`.
  */
 import Shell from '../layouts/Shell.astro';
 import MapExplorer from '../components/map/MapExplorer.astro';
@@ -28,6 +28,7 @@ const shell = await getShell();
   description="An interactive, true-to-scale map of New Zealand: the Great Walks, summits and regions, and the real Middle-earth of The Lord of the Rings."
   ogTitle="Explore New Zealand"
   ogDescription="The Great Walks, the Southern Alps, and the real Middle-earth, on one true-to-scale map."
+  noindex
   head={headFor(MAP_SOURCE)}
   body={mapPageBody()}
   shell={shell}

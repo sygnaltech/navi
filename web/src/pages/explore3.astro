@@ -4,7 +4,7 @@
  * horizon, and animated wildlife and adventures with sound on hover. For
  * comparison with `/explore` (tiles) and `/explore2` (the first WebGL map).
  *
- * Not in the nav or sitemap: reachable by URL only.
+ * Not in the nav or sitemap, and `noindex`: reachable by URL only.
  */
 import Shell from '../layouts/Shell.astro';
 import LiveMap from '../components/map/LiveMap.astro';
@@ -26,6 +26,7 @@ const shell = await getShell();
   description="A live 3D map of New Zealand: real terrain to scale, whales, dolphins, volcanoes and adventures where they really happen."
   ogTitle="New Zealand, alive"
   ogDescription="Real terrain to scale, with whales, dolphins, volcanoes and adventures where they really happen."
+  noindex
   head={headFor(MAP_SOURCE)}
   body={mapPageBody()}
   shell={shell}
