@@ -75,6 +75,10 @@
 
   .nzx *, .nzx *::before, .nzx *::after { box-sizing: border-box; }
   .nzx button { font: inherit; color: inherit; cursor: pointer; }
+  /* Buttons that sit on a panel take the panel's ink, not the page's. The
+     reset above outranks a bare class, and in the Middle-earth theme the page
+     ink is pale while the panels are parchment, so the text vanished. */
+  .nzx .nzx-chip, .nzx .nzx-places-btn { color: var(--panel-ink); }
   .nzx h1, .nzx h2, .nzx h3, .nzx p, .nzx ul { margin: 0; padding: 0; }
   .nzx ul { list-style: none; }
   .nzx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
