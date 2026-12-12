@@ -4,17 +4,26 @@
  * follows the animal) while the narrator speaks, with the scene's own sounds
  * softly underneath.
  *
- * The voice is the recorded narration in /map3d/tour/ (written with its
- * manifest by map-bake/tour_voice.mjs). Stops without a recording play as
- * timed captions — never the browser's synthetic voice.
+ * The voice is the recorded narration for the chosen language (see
+ * tour-langs.ts), written with its manifest by map-bake/tour_voice_edge.py.
+ * Each close shot is stretched to the length of its recording, so a language
+ * that takes longer to say the same thing still gets the whole shot. Stops
+ * without a recording play as timed captions — never the browser's synthetic
+ * voice.
  */
 import tourData from '../../../data/map-tour.json';
+import {LANGS, langFor, type TourLang} from './tour-langs';
 
 export type TourView = {lat: number; lon: number; distance: number; polar: number; azimuth: number};
 export type TourShot = {distance: number; polar: number; orbit: number};
 export type TourStop = {id: string; title: string; text: string; view: TourView; close: TourShot; scene?: string};
 
+/** The tour as written, in English. */
 export const STOPS: TourStop[] = tourData.stops as TourStop[];
+
+/** The tour in one language: the shared shots with that language's words. */
+const stopsFor = (lang: TourLang): TourStop[] =>
+  STOPS.map((s) => ({...s, ...(lang.stops?.[s.id] ?? {})}));
 
 /** What the tour needs from the map. */
 export interface TourHost {
@@ -22,6 +31,8 @@ export interface TourHost {
   flyTo(view: TourView, ms: number): void;
   /** Start the stop's close shot, lasting about `seconds`. */
   shoot(stop: TourStop, seconds: number): void;
+  /** Change the running close shot's length, keeping its progress. */
+  retime(seconds: number): void;
   /** Freeze or release the shot (pause/resume). */
   hold(on: boolean): void;
   feature(sceneId: string | null): void;
@@ -29,30 +40,43 @@ export interface TourHost {
 }
 
 interface Narrator {
-  /** Returns the expected length in seconds. */
-  start(stop: TourStop, onEnd: () => void, onSentence: (i: number) => void): number;
+  /**
+   * Returns the expected length in seconds. `onLength` reports the real
+   * length once it is known, if it differs from the estimate.
+   */
+  start(stop: TourStop, onEnd: () => void, onSentence: (i: number) => void, onLength: (seconds: number) => void): number;
   pause(): void;
   resume(): void;
   stop(): void;
 }
 
-const sentences = (text: string) => text.match(/[^.!?]+[.!?]+["”’]?\s*/g)?.map((s) => s.trim()) ?? [text];
-const readingTime = (text: string) => 1.2 + text.split(/\s+/).length * 0.4;
+/** Japanese and Chinese are written without spaces between words. */
+const CJK = /[぀-ヿ㐀-鿿]/;
+
+const sentences = (text: string) =>
+  text.match(/[^.!?。！？]+[.!?。！？]+["”’」』]?\s*/g)?.map((s) => s.trim()) ?? [text];
+
+/** Seconds to say `text` aloud: by words, or by characters where there are none. */
+const readingTime = (text: string) =>
+  CJK.test(text) ? 1.2 + text.replace(/\s/g, '').length / 7 : 1.2 + text.split(/\s+/).length * 0.4;
 
 /** Recorded narration, one file per stop. */
 class RecordedNarrator implements Narrator {
   private audio = new Audio();
   private onEnd: (() => void) | null = null;
-  constructor(private files: Record<string, string>) {
+  constructor(private base: string, private files: Record<string, string>) {
     this.audio.preload = 'auto';
     this.audio.addEventListener('ended', () => this.onEnd?.());
   }
   has(id: string) {
     return !!this.files[id];
   }
-  start(stop: TourStop, onEnd: () => void, onSentence: (i: number) => void) {
+  start(stop: TourStop, onEnd: () => void, onSentence: (i: number) => void, onLength: (seconds: number) => void) {
     this.onEnd = onEnd;
-    this.audio.src = `/map3d/tour/${this.files[stop.id]}`;
+    this.audio.onloadedmetadata = () => {
+      if (Number.isFinite(this.audio.duration)) onLength(this.audio.duration);
+    };
+    this.audio.src = `${this.base}${this.files[stop.id]}`;
     // Follow the sentence being spoken from the playback position.
     const lengths = sentences(stop.text).map((p) => p.length);
     const total = lengths.reduce((a, b) => a + b, 0);
@@ -74,6 +98,7 @@ class RecordedNarrator implements Narrator {
   }
   stop() {
     this.onEnd = null;
+    this.audio.onloadedmetadata = null;
     this.audio.pause();
   }
   mute(on: boolean) {
@@ -123,6 +148,8 @@ class CaptionNarrator implements Narrator {
 export class Tour {
   index = -1;
   playing = false;
+  private lang: TourLang = LANGS[0];
+  private stops: TourStop[] = STOPS;
   private narrator: Narrator | null = null;
   private recorded: RecordedNarrator | null = null;
   private captions = new CaptionNarrator();
@@ -141,31 +168,59 @@ export class Tour {
     count: HTMLElement;
     dots: HTMLElement;
     close: HTMLButtonElement;
-  }) {
-    void fetch('/map3d/tour/manifest.json')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((m: {stops?: Record<string, {file: string}>} | null) => {
-        if (!m?.stops) return;
-        const files: Record<string, string> = {};
-        for (const [id, s] of Object.entries(m.stops)) files[id] = s.file;
-        this.recorded = new RecordedNarrator(files);
-        this.recorded.mute(this.muted);
-      })
-      .catch(() => {});
-    ui.dots.innerHTML = STOPS.map((s, i) => `<button type="button" class="lv-tour__dot" data-i="${i}" aria-label="${s.title}"></button>`).join('');
+    /** The header's Play button label and the line under it. */
+    startLabel?: HTMLElement | null;
+    startSub?: HTMLElement | null;
+  }, lang = 'en') {
     ui.dots.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-i]');
       if (b) this.go(Number(b.dataset.i));
     });
     ui.play.addEventListener('click', () => (this.playing ? this.pause() : this.play()));
     ui.prev.addEventListener('click', () => this.go(Math.max(0, this.index - 1)));
-    ui.next.addEventListener('click', () => this.go(Math.min(STOPS.length - 1, this.index + 1)));
+    ui.next.addEventListener('click', () => this.go(Math.min(this.stops.length - 1, this.index + 1)));
     ui.close.addEventListener('click', () => this.end());
-    this.render();
+    this.setLang(lang);
   }
 
   get active() {
     return this.index >= 0;
+  }
+
+  /**
+   * Switch the narration language. Mid-tour, the current stop starts again
+   * in the new language from where the camera already is.
+   */
+  setLang(code: string) {
+    this.lang = langFor(code);
+    this.stops = stopsFor(this.lang);
+    const lang = this.lang;
+    this.recorded = null;
+    void fetch(`${lang.audio}manifest.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m: {stops?: Record<string, {file: string}>} | null) => {
+        if (!m?.stops || this.lang !== lang) return;
+        const files: Record<string, string> = {};
+        for (const [id, s] of Object.entries(m.stops)) files[id] = s.file;
+        this.recorded = new RecordedNarrator(lang.audio, files);
+        this.recorded.mute(this.muted);
+      })
+      .catch(() => {});
+    for (const el of [this.ui.title, this.ui.text, this.ui.startLabel, this.ui.startSub]) if (el) el.lang = lang.code;
+    if (this.ui.startLabel) this.ui.startLabel.textContent = lang.strings.start;
+    if (this.ui.startSub) this.ui.startSub.textContent = lang.strings.startSub;
+    this.ui.dots.innerHTML = this.stops
+      .map((s, i) => `<button type="button" class="lv-tour__dot" data-i="${i}" aria-label="${s.title.replace(/"/g, '&quot;')}"></button>`)
+      .join('');
+    if (this.active) {
+      const resume = this.playing;
+      this.narrator?.stop();
+      this.narrator = null;
+      this.narrating = false;
+      if (resume) this.go(this.index);
+      else this.pending = null;
+    }
+    this.render();
   }
 
   /** The map's sound button silences the narration too. */
@@ -217,7 +272,7 @@ export class Tour {
     this.narrating = false;
     this.index = i;
     this.playing = true;
-    const stop = STOPS[i];
+    const stop = this.stops[i];
     const first = i === 0;
     this.host.hold(true);
     this.host.feature(stop.scene ?? null);
@@ -235,12 +290,13 @@ export class Tour {
           if (!this.playing) return;
           this.pending = () => {
             this.pending = null;
-            if (this.index < STOPS.length - 1) this.go(this.index + 1);
+            if (this.index < this.stops.length - 1) this.go(this.index + 1);
             else this.end();
           };
           this.timer = window.setTimeout(() => this.pending?.(), 1200);
         },
         (s) => this.highlight(s),
+        (length) => this.host.retime(length + 1.2),
       );
       this.host.shoot(stop, seconds + 1.2);
     };
@@ -254,15 +310,19 @@ export class Tour {
 
   private render() {
     const {root, play, prev, next, title, text, count, dots} = this.ui;
+    const {strings} = this.lang;
+    const stops = this.stops;
     root.classList.toggle('is-touring', this.active);
     play.setAttribute('aria-pressed', String(this.playing));
-    play.setAttribute('aria-label', this.playing ? 'Pause the tour' : this.active ? 'Resume the tour' : 'Play the tour');
-    const stop = STOPS[this.index];
+    play.setAttribute('aria-label', this.playing ? strings.pause : this.active ? strings.resume : strings.play);
+    const stop = stops[this.index];
     prev.disabled = this.index <= 0;
-    next.disabled = !this.active || this.index >= STOPS.length - 1;
-    title.textContent = stop ? stop.title : 'Take the guided tour';
-    text.innerHTML = stop ? sentences(stop.text).map((s) => `<span>${s.replace(/</g, '&lt;')} </span>`).join('') : '';
-    count.textContent = stop ? `${this.index + 1} / ${STOPS.length}` : `${STOPS.length} stops · about 5 minutes`;
+    next.disabled = !this.active || this.index >= stops.length - 1;
+    title.textContent = stop ? stop.title : strings.idle;
+    // Sentences are separated by a space, except in scripts that use none.
+    const gap = stop && CJK.test(stop.text) ? '' : ' ';
+    text.innerHTML = stop ? sentences(stop.text).map((s) => `<span>${s.replace(/</g, '&lt;')}${gap}</span>`).join('') : '';
+    count.textContent = stop ? `${this.index + 1} / ${stops.length}` : strings.summary(stops.length);
     dots.querySelectorAll('button').forEach((d, k) => d.classList.toggle('is-on', k === this.index));
   }
 }

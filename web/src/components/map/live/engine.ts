@@ -24,6 +24,7 @@ import {Soundscape} from './life/audio';
 import {Particles} from './life/particles';
 import {LIFE, createVignette, type LifeWorld, type Vignette} from './life/vignettes';
 import {Tour, type TourStop} from './tour';
+import {initialLang, rememberLang} from './tour-langs';
 
 const KM = RES / 1000;
 const W_KM = WIDTH * KM;
@@ -717,6 +718,9 @@ export async function mountLiveMap(root: HTMLElement) {
         const w = toWorld(stop.view.lat, stop.view.lon);
         cine = {stop, place: new THREE.Vector3(w.x, 0, w.z), t0: 0, ms: seconds * 1000, from: null, held: 0, off: 0, sign: 1, planned: false, cap: Infinity};
       },
+      retime(seconds) {
+        if (cine) cine.ms = seconds * 1000;
+      },
       hold(on) {
         if (!cine) return;
         const now = performance.now();
@@ -744,9 +748,21 @@ export async function mountLiveMap(root: HTMLElement) {
       text: q('[data-tour-text]'),
       count: q('[data-tour-count]'),
       dots: q('[data-tour-dots]'),
+      startLabel: root.querySelector<HTMLElement>('[data-tour-start-label]'),
+      startSub: root.querySelector<HTMLElement>('[data-tour-start-sub]'),
     },
+    initialLang(),
   );
   tour.setMuted(!sound.enabled);
+  // The narration language, beside the Play button.
+  const langSelect = root.querySelector<HTMLSelectElement>('[data-tour-lang]');
+  if (langSelect) {
+    langSelect.value = initialLang();
+    langSelect.addEventListener('change', () => {
+      rememberLang(langSelect.value);
+      tour.setLang(langSelect.value);
+    });
+  }
   // The header's big Play button: bring the map into view and start.
   root.querySelector('[data-tour-start]')?.addEventListener('click', () => {
     stage.scrollIntoView({behavior: 'smooth', block: 'start'});

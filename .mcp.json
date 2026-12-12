@@ -7,7 +7,7 @@
     "studio-navi": {
       "type": "http",
       "url": "https://studio.sygnal.com/mcp"
-    }, 
+    },
     "n8n-mcp": {
       "command": "npx",
       "args": [
@@ -18,6 +18,13 @@
         "--header",
         "authorization:Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5Y2MyYWIxMy04OTI2LTQyNzEtODNiNS02YjA3MDkwM2Q4YzQiLCJpc3MiOiJuOG4iLCJhdWQiOiJtY3Atc2VydmVyLWFwaSIsImp0aSI6Ijg2MzczZDQ4LTg1MTEtNDU4MS04NmI4LWE5ZTg2ZDM5MDVmMiIsImlhdCI6MTc5NTEzNjM4NH0.Lw84rD47JrQ3vYLWeQ2QeDtR3h9cU6Nqf0rFMhIW0zc"
       ]
+    },
+    "havoc": {
+      "type": "http",
+      "url": "https://havoc-mcp.sygnal.com/mcp",
+      "headers": {
+        "X-MCP-API-Key": "mcp_aWGwLJhperk9cMOXueBtbuYBJTRXR3Na"
+      }
     }
   }
 }
