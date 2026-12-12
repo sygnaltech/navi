@@ -43,13 +43,21 @@ const recordings = Object.values(SOUNDS).filter((r) => r.author && r.licence && 
           <span data-tour-start-label>{LANGS[0].strings.start}</span>
           <span class="lv-start__sub" data-tour-start-sub>{LANGS[0].strings.startSub}</span>
         </button>
-        <label class="lv-lang">
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M1.8 8h12.4M8 1.8c-2.2 2.4-2.2 10 0 12.4M8 1.8c2.2 2.4 2.2 10 0 12.4" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
-          <span class="lv-lang__name">Tour language</span>
-          <select data-tour-lang>
-            {LANGS.map((l) => <option value={l.code} lang={l.code}>{l.label}</option>)}
-          </select>
-        </label>
+        <div class="lv-lang" data-tour-lang>
+          <button type="button" class="lv-lang__btn" data-lang-btn aria-haspopup="listbox" aria-expanded="false" aria-controls="lv-lang-menu" aria-label="Tour language">
+            <svg class="lv-lang__globe" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M1.8 8h12.4M8 1.8c-2.2 2.4-2.2 10 0 12.4M8 1.8c2.2 2.4 2.2 10 0 12.4" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
+            <span data-lang-current>{LANGS[0].label}</span>
+            <svg class="lv-lang__chevron" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+          <ul class="lv-lang__menu" id="lv-lang-menu" role="listbox" aria-label="Tour language" tabindex="-1" data-lang-menu hidden>
+            {LANGS.map((l) => (
+              <li class="lv-lang__opt" id={`lv-lang-${l.code}`} role="option" aria-selected="false" data-value={l.code} lang={l.code}>
+                {l.label}
+                <svg class="lv-lang__check" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </div>
 
@@ -272,39 +280,68 @@ const recordings = Object.values(SOUNDS).filter((r) => r.author && r.licence && 
      while touring: changing it restarts the current stop in that language. */
   .lv-lang {
     position: relative;
+    /* Above everything on the stage, which the open menu overlaps. */
+    z-index: 900;
+  }
+  .lv .lv-lang__btn {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 12px;
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    gap: 9px;
+    padding: 12px 16px 12px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
     border-radius: 999px;
-    color: var(--ink);
     background: rgba(255, 255, 255, 0.06);
-    cursor: pointer;
-  }
-  .nzx[data-theme='me'] .lv-lang { border-color: rgba(201, 162, 74, 0.45); background: rgba(243, 231, 204, 0.06); }
-  .lv-lang:hover, .lv-lang:focus-within { background: rgba(255, 255, 255, 0.12); }
-  .lv-lang__name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  .lv-lang select {
-    appearance: none;
-    -webkit-appearance: none;
-    padding: 12px 22px 12px 0;
-    border: 0;
-    background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23999' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 2px center / 10px 6px;
-    color: inherit;
+    color: var(--ink);
     font: 700 15px var(--font-ui);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .lv .lv-lang__btn:hover,
+  .lv-lang.is-open .lv-lang__btn { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.36); }
+  .lv .lv-lang__btn:focus { outline: none; }
+  .lv .lv-lang__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nzx[data-theme='me'] .lv-lang__btn { border-color: rgba(201, 162, 74, 0.45); background: rgba(243, 231, 204, 0.06); }
+  .nzx[data-theme='me'] .lv-lang__btn:hover,
+  .nzx[data-theme='me'] .lv-lang.is-open .lv-lang__btn { background: rgba(243, 231, 204, 0.12); border-color: rgba(201, 162, 74, 0.7); }
+  .lv-lang__globe { opacity: 0.8; }
+  .lv-lang__chevron { opacity: 0.6; transition: transform 0.2s ease; }
+  .lv-lang.is-open .lv-lang__chevron { transform: rotate(180deg); }
+
+  /* `.lv` so the padding outranks MapChrome's `.nzx ul` reset. */
+  .lv .lv-lang__menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    min-width: 100%;
+    margin: 0;
+    padding: 6px;
+    list-style: none;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel-solid);
+    color: var(--panel-ink);
+    box-shadow: var(--shadow);
+    animation: lv-lang-in 0.14s ease-out;
+  }
+  .lv-lang__menu[hidden] { display: none; }
+  .lv-lang__menu:focus { outline: none; }
+  @keyframes lv-lang-in {
+    from { opacity: 0; transform: translateY(-4px); }
+  }
+  .lv-lang__opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    font: 700 15px var(--font-ui);
+    white-space: nowrap;
     cursor: pointer;
   }
-  .lv-lang select:focus { outline: none; }
-  .lv-lang:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .lv-lang option { color: #10202c; background: #fff; }
+  .lv-lang__opt.is-active { background: rgba(127, 127, 127, 0.16); }
+  .lv-lang__check { color: var(--accent); visibility: hidden; }
+  .lv-lang__opt[aria-selected='true'] .lv-lang__check { visibility: visible; }
+  .nzx[data-theme='me'] .lv-lang__opt { font: 400 17px 'IM Fell English', Georgia, serif; }
 
   /* The guided tour: a pill above the sliders; while touring, a caption
      panel in their place. */

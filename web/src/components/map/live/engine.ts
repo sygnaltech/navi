@@ -25,6 +25,7 @@ import {Particles} from './life/particles';
 import {LIFE, createVignette, type LifeWorld, type Vignette} from './life/vignettes';
 import {Tour, type TourStop} from './tour';
 import {initialLang, rememberLang} from './tour-langs';
+import {mountLangMenu} from './lang-menu';
 
 const KM = RES / 1000;
 const W_KM = WIDTH * KM;
@@ -755,12 +756,11 @@ export async function mountLiveMap(root: HTMLElement) {
   );
   tour.setMuted(!sound.enabled);
   // The narration language, beside the Play button.
-  const langSelect = root.querySelector<HTMLSelectElement>('[data-tour-lang]');
-  if (langSelect) {
-    langSelect.value = initialLang();
-    langSelect.addEventListener('change', () => {
-      rememberLang(langSelect.value);
-      tour.setLang(langSelect.value);
+  const langMenu = root.querySelector<HTMLElement>('[data-tour-lang]');
+  if (langMenu) {
+    mountLangMenu(langMenu, initialLang(), (code) => {
+      rememberLang(code);
+      tour.setLang(code);
     });
   }
   // The header's big Play button: bring the map into view and start.
