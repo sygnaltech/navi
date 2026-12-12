@@ -1,0 +1,120 @@
+{
+  "//": "The narrated Middle-earth tour of /explore3, played on the Middle-earth map. Same shape as map-tour.json: `view` is the establishing shot (distance in km, polar = tilt from straight down in radians, azimuth = bearing in radians), `close` the shot it pushes in to while the stop is spoken, following the featured `scene` (a Middle-earth vignette id) if there is one. The narration is our own, about the real places and the filming; it does not quote the books or films. After editing any text, regenerate the voice: npm run tour:voice:edge:me.",
+  "stops": [
+    {
+      "id": "welcome",
+      "title": "Middle-earth",
+      "view": {"lat": -41.0, "lon": 172.9, "distance": 2100, "polar": 0.72, "azimuth": 0},
+      "close": {"distance": 1350, "polar": 0.95, "orbit": 0.35},
+      "text": "Welcome to Middle-earth. When The Lord of the Rings and The Hobbit were filmed, New Zealand played every part of it: the green Shire, the plains of Rohan, the great mountains and forests, and the fires of Mordor. On this map, the same land is drawn as an old map of Middle-earth. Let's journey from the Shire to the Dead Marshes, and visit the real places behind the films."
+    },
+    {
+      "id": "shire",
+      "title": "The Shire",
+      "view": {"lat": -37.86, "lon": 175.68, "distance": 30, "polar": 1.05, "azimuth": 0.2},
+      "close": {"distance": 4.5, "polar": 1.18, "orbit": 0.9},
+      "scene": "me-shire",
+      "text": "Our journey begins where every hobbit's does, in the Shire. The Hobbiton Movie Set sits on a working sheep farm near Matamata, among the green Waikato hills. Built for the first films and rebuilt to last for The Hobbit, it has forty-four hobbit holes, the Party Tree, and the Green Dragon Inn, where visitors can still stop for a drink."
+    },
+    {
+      "id": "mount-doom",
+      "title": "Mount Doom",
+      "view": {"lat": -39.19, "lon": 175.6, "distance": 60, "polar": 1.05, "azimuth": 0.9},
+      "close": {"distance": 12, "polar": 1.2, "orbit": 1.1},
+      "scene": "me-doom",
+      "text": "In the centre of the North Island stands Mount Ngāuruhoe, the volcano that played Mount Doom. On the slopes of its neighbour, Ruapehu, the jagged lava of the Whakapapa ski area became the Emyn Muil and the edges of Mordor, where Frodo and Sam first met Gollum. These peaks are sacred to Ngāti Tūwharetoa, who gifted them to the nation in 1887, to found New Zealand's first national park."
+    },
+    {
+      "id": "rivendell",
+      "title": "Rivendell",
+      "view": {"lat": -41.09, "lon": 175.15, "distance": 35, "polar": 1.0, "azimuth": 0.3},
+      "close": {"distance": 6, "polar": 1.2, "orbit": 0.9},
+      "text": "Just north of Wellington, near Upper Hutt, the river valley of Kaitoke Regional Park became Rivendell, the hidden valley of the Elves. The buildings stood among the trees and were taken away after filming, but signs still mark where Elrond's house stood. A short drive away, Harcourt Park played the green gardens of Isengard, as they were before Saruman cut them down."
+    },
+    {
+      "id": "wellington",
+      "title": "Wellington",
+      "view": {"lat": -41.3, "lon": 174.8, "distance": 30, "polar": 1.0, "azimuth": -0.2},
+      "close": {"distance": 5, "polar": 1.2, "orbit": 1.0},
+      "text": "Wellington was the films' home base. On Mount Victoria, right above the city, is the wooded slope where the hobbits hid beneath a tree root from the first Black Rider. And a few minutes away in Miramar, Wētā Workshop made the armour, weapons, creatures and miniatures for the films. Its workshop is open for tours."
+    },
+    {
+      "id": "paths-of-the-dead",
+      "title": "The Paths of the Dead",
+      "view": {"lat": -41.45, "lon": 175.24, "distance": 30, "polar": 1.0, "azimuth": 0.4},
+      "close": {"distance": 4.5, "polar": 1.2, "orbit": 0.9},
+      "text": "Over the hills in the Wairarapa, the Putangirua Pinnacles rise from a stony stream bed: tall, eerie pillars of gravel, left standing as the rain wore the land away around them. In the films, Aragorn, Legolas and Gimli rode between them on the Dimholt Road, toward the Paths of the Dead. A walking track follows the stream bed up among the pinnacles."
+    },
+    {
+      "id": "one-ring",
+      "title": "The One Ring",
+      "view": {"lat": -41.27, "lon": 173.28, "distance": 40, "polar": 1.0, "azimuth": -0.3},
+      "close": {"distance": 6, "polar": 1.2, "orbit": 0.9},
+      "text": "Across Cook Strait, in Nelson, is a small jewellery workshop with a famous connection. The goldsmith Jens Hansen made the One Ring for the films, in many versions, for close-ups and for every size of hand. His family's workshop in Nelson still makes the ring today."
+    },
+    {
+      "id": "misty-mountains",
+      "title": "The Misty Mountains",
+      "view": {"lat": -43.45, "lon": 170.6, "distance": 140, "polar": 1.0, "azimuth": 0.3},
+      "close": {"distance": 16, "polar": 1.2, "orbit": 1.0},
+      "scene": "me-eagles",
+      "text": "Now the Southern Alps, the spine of the South Island. In the films, these snowy peaks became the Misty Mountains, and the sweeping shots of the Fellowship crossing high ridges were filmed from helicopters over mountains like these. Look up as we pass: the Great Eagles keep their eyries here."
+    },
+    {
+      "id": "edoras",
+      "title": "Edoras",
+      "view": {"lat": -43.6, "lon": 171.0, "distance": 40, "polar": 1.05, "azimuth": 0.5},
+      "close": {"distance": 5, "polar": 1.2, "orbit": 1.0},
+      "text": "In the Rangitata valley, in the Canterbury high country, a rocky knoll called Mount Sunday rises from the valley floor. For the films, the whole of Edoras, the capital of Rohan, was built on its summit, with the golden hall of Meduseld at the top. It was all taken away when filming ended, but the view of the mountains around it is unchanged."
+    },
+    {
+      "id": "pelennor",
+      "title": "Pelennor Fields",
+      "view": {"lat": -44.23, "lon": 170.08, "distance": 50, "polar": 1.0, "azimuth": 0.2},
+      "close": {"distance": 7, "polar": 1.2, "orbit": 1.0},
+      "text": "Further south, near Twizel, the wide grasslands of the Mackenzie Basin became the Pelennor Fields, where the great battle before Minas Tirith was fought. For the battle scenes, riders and horses charged across this farmland, with the Southern Alps behind them."
+    },
+    {
+      "id": "rohan",
+      "title": "Rohan",
+      "view": {"lat": -45.35, "lon": 169.66, "distance": 45, "polar": 1.0, "azimuth": 0.3},
+      "close": {"distance": 6, "polar": 1.2, "orbit": 1.0},
+      "text": "In Central Otago, around Poolburn Reservoir, the land is open tussock and weathered schist rock, under huge skies. In the films, this was Rohan, the land of the Horse-lords, its grassland rolling away to the hills. It is high, remote country, reached by gravel roads."
+    },
+    {
+      "id": "queenstown",
+      "title": "Around Queenstown",
+      "view": {"lat": -45.0, "lon": 168.86, "distance": 45, "polar": 1.0, "azimuth": 0.4},
+      "close": {"distance": 9, "polar": 1.2, "orbit": 1.0},
+      "text": "Around Queenstown, Middle-earth is never far away. On the Arrow River near Arrowtown, Arwen outran the Black Riders at the Ford of Bruinen. On the slopes of the Remarkables, the Fellowship came down into Dimrill Dale after leaving Moria. And the Kawarau Gorge, where the bungy jumpers leap, played the great river Anduin; the Pillars of the Kings were added afterwards."
+    },
+    {
+      "id": "lothlorien",
+      "title": "Lothlórien and Isengard",
+      "view": {"lat": -44.76, "lon": 168.32, "distance": 45, "polar": 1.05, "azimuth": -0.3},
+      "close": {"distance": 7, "polar": 1.22, "orbit": 0.9},
+      "text": "At the head of Lake Wakatipu, beyond Glenorchy, is a place really called Paradise. Its beech forests and the wide valley of the Dart River appear in the films around Lothlórien, the golden wood of the Elves, and around Isengard, where Saruman's tower was added among the mountains."
+    },
+    {
+      "id": "fangorn",
+      "title": "Fangorn and the Silverlode",
+      "view": {"lat": -45.27, "lon": 168.17, "distance": 40, "polar": 1.0, "azimuth": 0.2},
+      "close": {"distance": 6, "polar": 1.2, "orbit": 0.9},
+      "text": "South of the lake, the Mavora Lakes lie in quiet red beech forest. Here the edge of Fangorn Forest was filmed, and the Fellowship set out by boat from Lothlórien across the still water."
+    },
+    {
+      "id": "dead-marshes",
+      "title": "The Dead Marshes",
+      "view": {"lat": -45.45, "lon": 167.66, "distance": 40, "polar": 1.0, "azimuth": -0.2},
+      "close": {"distance": 5, "polar": 1.2, "orbit": 0.9},
+      "text": "Near Te Anau, on the edge of Fiordland, lies Kepler Mire, a wide bog of tussock and dark pools. It was one of the places used for the Dead Marshes, where Gollum led Frodo and Sam past the lights and the faces in the water. The marsh scenes were finished in the studio, but this bleak, beautiful mire is real."
+    },
+    {
+      "id": "farewell",
+      "title": "Farewell",
+      "view": {"lat": -41.0, "lon": 172.9, "distance": 2100, "polar": 0.72, "azimuth": 0},
+      "close": {"distance": 2300, "polar": 0.7, "orbit": 0.3},
+      "text": "That's our journey through Middle-earth, from the Shire to the Dead Marshes. Most of these places can be visited today, many of them on guided tours. Hover over the map to explore, or switch to New Zealand to see the same land as it really is."
+    }
+  ]
+}

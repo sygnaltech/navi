@@ -580,8 +580,11 @@ export async function mountLiveMap(root: HTMLElement) {
   const tabs = root.querySelectorAll<HTMLButtonElement>('[data-theme-tab]');
   let themeFrom = uniforms.uTheme.value;
   let themeT0 = 0;
+  /** Set once the tour exists: each map has its own tour. */
+  let onThemeChange: ((next: ThemeId) => void) | null = null;
   function setTheme(next: ThemeId, initial = false) {
     theme = next;
+    onThemeChange?.(next);
     root.dataset.theme = next;
     tabs.forEach((t) => {
       const on = t.dataset.themeTab === next;
@@ -710,7 +713,8 @@ export async function mountLiveMap(root: HTMLElement) {
   const tour = new Tour(
     {
       flyTo(view, ms) {
-        if (theme !== 'nz') setTheme('nz');
+        // A tour plays on its own map.
+        if (theme !== tour.theme) setTheme(tour.theme);
         cine = null;
         const w = toWorld(view.lat, view.lon);
         animateTo({target: new THREE.Vector3(w.x, groundY(w.x, w.z), w.z), distance: view.distance, polar: view.polar, azimuth: view.azimuth}, ms);
@@ -752,9 +756,12 @@ export async function mountLiveMap(root: HTMLElement) {
       startLabel: root.querySelector<HTMLElement>('[data-tour-start-label]'),
       startSub: root.querySelector<HTMLElement>('[data-tour-start-sub]'),
     },
+    theme,
     initialLang(),
   );
   tour.setMuted(!sound.enabled);
+  // Changing map loads that map's tour, ending one already running.
+  onThemeChange = (next) => tour.setTour(next);
   // The narration language, beside the Play button.
   const langMenu = root.querySelector<HTMLElement>('[data-tour-lang]');
   if (langMenu) {

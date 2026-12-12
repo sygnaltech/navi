@@ -1,24 +1,23 @@
 /**
- * The languages the /explore3 tour is narrated in.
+ * The languages the /explore3 tours are narrated in, and the tour panel's
+ * own words in each.
  *
- * English is the tour as written in map-tour.json, recorded into
- * /map3d/tour/. Every other language is a translation file of stop titles and
- * text (map-tour.<code>.json), recorded into /map3d/tour/<code>/ by
- * `python map-bake/tour_voice_edge.py --lang <code>`. The camera, scenes and
- * stop order are shared, so a language only ever changes the words.
+ * Each tour (see TOURS in tour.ts) is written in English and translated per
+ * language in a file of stop titles and text; its recordings for a language
+ * live in that tour's audio folder, under <code>/ for anything but English.
  *
- * To add a language: write its translation file, record it, and add an entry
- * here. The selector next to the Play button lists whatever is in LANGS.
+ * To add a language: translate each tour (map-tour.<code>.json and
+ * map-tour-me.<code>.json), record them with tour_voice_edge.py --lang
+ * <code>, add the translations to TOURS and an entry here. The selector next
+ * to the Play button lists whatever is in LANGS.
  */
-import ja from '../../../data/map-tour.ja.json';
-
 export type TourStrings = {
   /** The big Play button in the header, and the line under it. */
   start: string;
-  startSub: string;
+  startSub: (stops: number, minutes: number) => string;
   /** The tour pill before it starts. */
   idle: string;
-  summary: (stops: number) => string;
+  summary: (stops: number, minutes: number) => string;
   play: string;
   pause: string;
   resume: string;
@@ -29,10 +28,6 @@ export type TourLang = {
   code: string;
   /** The language's own name for itself, as listed in the selector. */
   label: string;
-  /** Where its recordings and manifest.json live. */
-  audio: string;
-  /** Translated title and text per stop id; absent for English. */
-  stops?: Record<string, {title: string; text: string}>;
   strings: TourStrings;
 };
 
@@ -40,12 +35,11 @@ export const LANGS: TourLang[] = [
   {
     code: 'en',
     label: 'English',
-    audio: '/map3d/tour/',
     strings: {
       start: 'Play the guided tour',
-      startSub: '14 stops · about 5 minutes · sound on',
+      startSub: (n, m) => `${n} stops · about ${m} minutes · sound on`,
       idle: 'Take the guided tour',
-      summary: (n) => `${n} stops · about 5 minutes`,
+      summary: (n, m) => `${n} stops · about ${m} minutes`,
       play: 'Play the tour',
       pause: 'Pause the tour',
       resume: 'Resume the tour',
@@ -54,13 +48,11 @@ export const LANGS: TourLang[] = [
   {
     code: 'ja',
     label: '日本語',
-    audio: '/map3d/tour/ja/',
-    stops: ja.stops,
     strings: {
       start: 'ガイドツアーを再生',
-      startSub: '14か所 · 約6分 · 音声あり',
+      startSub: (n, m) => `${n}か所 · 約${m}分 · 音声あり`,
       idle: 'ガイドツアーに出かけましょう',
-      summary: (n) => `${n}か所 · 約6分`,
+      summary: (n, m) => `${n}か所 · 約${m}分`,
       play: 'ツアーを再生',
       pause: 'ツアーを一時停止',
       resume: 'ツアーを再開',

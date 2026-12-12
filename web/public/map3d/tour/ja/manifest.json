@@ -1,5 +1,6 @@
 {
   "model": "edge-neural",
+  "tour": "nz",
   "lang": "ja",
   "voice": "ja-JP-KeitaNeural",
   "rate": "-6%",
@@ -22,7 +23,7 @@
     },
     "hobbiton": {
       "file": "hobbiton.mp3",
-      "hash": "c171f6786dd81677"
+      "hash": "b74e921f955150c1"
     },
     "rotorua": {
       "file": "rotorua.mp3",

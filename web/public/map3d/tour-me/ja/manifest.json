@@ -1,0 +1,73 @@
+{
+  "model": "edge-neural",
+  "tour": "me",
+  "lang": "ja",
+  "voice": "ja-JP-KeitaNeural",
+  "rate": "-6%",
+  "stops": {
+    "welcome": {
+      "file": "welcome.mp3",
+      "hash": "7bcb56f5d0c93dfc"
+    },
+    "shire": {
+      "file": "shire.mp3",
+      "hash": "7aa2c06d47bbf181"
+    },
+    "mount-doom": {
+      "file": "mount-doom.mp3",
+      "hash": "ca3e83c77ff91159"
+    },
+    "rivendell": {
+      "file": "rivendell.mp3",
+      "hash": "d4d232b2e8de261e"
+    },
+    "wellington": {
+      "file": "wellington.mp3",
+      "hash": "bf9c68b45f7176b7"
+    },
+    "paths-of-the-dead": {
+      "file": "paths-of-the-dead.mp3",
+      "hash": "909498e2c2dfc538"
+    },
+    "one-ring": {
+      "file": "one-ring.mp3",
+      "hash": "34da3fa3d3d741ad"
+    },
+    "misty-mountains": {
+      "file": "misty-mountains.mp3",
+      "hash": "ca1a295ecd08b486"
+    },
+    "edoras": {
+      "file": "edoras.mp3",
+      "hash": "920890daa5087067"
+    },
+    "pelennor": {
+      "file": "pelennor.mp3",
+      "hash": "58dc10cc913905c7"
+    },
+    "rohan": {
+      "file": "rohan.mp3",
+      "hash": "98a60e6f580c267c"
+    },
+    "queenstown": {
+      "file": "queenstown.mp3",
+      "hash": "9a1e394a6f3ac367"
+    },
+    "lothlorien": {
+      "file": "lothlorien.mp3",
+      "hash": "8daa7adfe89fd974"
+    },
+    "fangorn": {
+      "file": "fangorn.mp3",
+      "hash": "a278c581b2b8653b"
+    },
+    "dead-marshes": {
+      "file": "dead-marshes.mp3",
+      "hash": "4f6e02298a78031d"
+    },
+    "farewell": {
+      "file": "farewell.mp3",
+      "hash": "976930a35e56c5bd"
+    }
+  }
+}

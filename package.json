@@ -1,7 +1,7 @@
 {
   "name": "tournewzealand-com",
   "type": "module",
-  "version": "0.1.29",
+  "version": "0.1.30",
   "private": true,
   "description": "www.tournewzealand.com — repo root. The site is web/, the Studio is studio/; schema/, config/, project.jsonc and migration-scripts/ are shared by both.",
   "scripts": {
@@ -44,6 +44,10 @@
     "tour:voice:edge": "python map-bake/tour_voice_edge.py",
     "//tour:voice:edge:ja": "The Japanese tour (web/src/data/map-tour.ja.json) into web/public/map3d/tour/ja/, voice ja-JP-KeitaNeural. Same caveats as tour:voice:edge.",
     "tour:voice:edge:ja": "python map-bake/tour_voice_edge.py --lang ja",
+    "//tour:voice:edge:me": "The Middle-earth tour (web/src/data/map-tour-me.json) into web/public/map3d/tour-me/, voice en-GB-RyanNeural. Same caveats as tour:voice:edge.",
+    "tour:voice:edge:me": "python map-bake/tour_voice_edge.py --tour me",
+    "//tour:voice:edge:me:ja": "The Japanese Middle-earth tour (web/src/data/map-tour-me.ja.json) into web/public/map3d/tour-me/ja/, voice ja-JP-KeitaNeural. Same caveats as tour:voice:edge.",
+    "tour:voice:edge:me:ja": "python map-bake/tour_voice_edge.py --tour me --lang ja",
     "//sounds": "Cuts the animal field recordings for /explore3 (whales, dolphins, kiwi, hoiho, gannets, tūī, bellbird) into web/public/map3d/sounds/*.m4a. Downloads the originals once into map-bake/.cache/sounds/ or reads supplied ones from media/audio/; needs ffmpeg. `-- --only=a,b` cuts just those. Credits: web/src/data/map-sounds.ts.",
     "sounds": "node map-bake/sounds.mjs",
     "//islands": "Bakes the offshore islands the 250 m terrain loses (the Poor Knights) from 15 m elevation tiles into web/public/map3d/live/islands/. CPU only; needs Python with numpy and Pillow. Downloads tiles once into map-bake/.cache/islands/.",

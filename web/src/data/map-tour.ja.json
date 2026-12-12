@@ -1,5 +1,8 @@
 {
-  "//": "Japanese text for the /explore3 tour, keyed by stop id. Camera shots and scenes come from map-tour.json; only `title` and `text` are translated here. A stop missing from this file plays in English. After editing any text, regenerate the voice: npm run tour:voice:edge:ja.",
+  "//": "Japanese text for the /explore3 tour, keyed by stop id. Camera shots and scenes come from map-tour.json; only `title` and `text` are translated here. A stop missing from this file plays in English. After editing any text, regenerate the voice: npm run tour:voice:edge:ja. `say` respells words the voice would misread, for the recording only.",
+  "say": {
+    "ホビット庄": "ホビットしょう"
+  },
   "stops": {
     "welcome": {
       "title": "アオテアロア・ニュージーランド",

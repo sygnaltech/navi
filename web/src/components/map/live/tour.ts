@@ -1,29 +1,64 @@
 /**
- * The narrated tour of /explore3, played like a short film: the camera flies
+ * The narrated tours of /explore3, played like a short film: the camera flies
  * to each stop, pushes in low over the terrain and circles the scene (or
  * follows the animal) while the narrator speaks, with the scene's own sounds
  * softly underneath.
  *
- * The voice is the recorded narration for the chosen language (see
- * tour-langs.ts), written with its manifest by map-bake/tour_voice_edge.py.
- * Each close shot is stretched to the length of its recording, so a language
- * that takes longer to say the same thing still gets the whole shot. Stops
- * without a recording play as timed captions — never the browser's synthetic
- * voice.
+ * There is one tour per map — New Zealand and Middle-earth (TOURS) — each
+ * written in English and translated per language (tour-langs.ts). The voice
+ * is the tour's recorded narration in the chosen language, written with its
+ * manifest by map-bake/tour_voice_edge.py. Each close shot is stretched to
+ * the length of its recording, so a language that takes longer to say the
+ * same thing still gets the whole shot. Stops without a recording play as
+ * timed captions — never the browser's synthetic voice.
  */
-import tourData from '../../../data/map-tour.json';
+import nzTour from '../../../data/map-tour.json';
+import nzJa from '../../../data/map-tour.ja.json';
+import meTour from '../../../data/map-tour-me.json';
+import meJa from '../../../data/map-tour-me.ja.json';
 import {LANGS, langFor, type TourLang} from './tour-langs';
 
 export type TourView = {lat: number; lon: number; distance: number; polar: number; azimuth: number};
 export type TourShot = {distance: number; polar: number; orbit: number};
 export type TourStop = {id: string; title: string; text: string; view: TourView; close: TourShot; scene?: string};
+type Words = Record<string, {title: string; text: string}>;
 
-/** The tour as written, in English. */
-export const STOPS: TourStop[] = tourData.stops as TourStop[];
+/** The map a tour belongs to; the same ids as the map's themes. */
+export type TourId = 'nz' | 'me';
 
-/** The tour in one language: the shared shots with that language's words. */
-const stopsFor = (lang: TourLang): TourStop[] =>
-  STOPS.map((s) => ({...s, ...(lang.stops?.[s.id] ?? {})}));
+type TourDef = {
+  /** The tour as written, in English. */
+  stops: TourStop[];
+  /** Folder of its English recordings; other languages are in <code>/ beneath. */
+  audio: string;
+  /** Translated titles and text, by language. */
+  words: Partial<Record<string, Words>>;
+  /** Narration length in minutes, by language, for the "about N minutes" labels. */
+  minutes: Record<string, number>;
+};
+
+export const TOURS: Record<TourId, TourDef> = {
+  nz: {
+    stops: nzTour.stops as TourStop[],
+    audio: '/map3d/tour/',
+    words: {ja: nzJa.stops},
+    minutes: {en: 5, ja: 7},
+  },
+  me: {
+    stops: meTour.stops as TourStop[],
+    audio: '/map3d/tour-me/',
+    words: {ja: meJa.stops},
+    minutes: {en: 6, ja: 7},
+  },
+};
+
+/** One tour in one language: its shots with that language's words. */
+const stopsFor = (tour: TourDef, lang: TourLang): TourStop[] =>
+  tour.stops.map((s) => ({...s, ...(tour.words[lang.code]?.[s.id] ?? {})}));
+
+const audioFor = (tour: TourDef, lang: TourLang) => (lang.code === 'en' ? tour.audio : `${tour.audio}${lang.code}/`);
+
+const minutesFor = (tour: TourDef, lang: TourLang) => tour.minutes[lang.code] ?? tour.minutes.en;
 
 /** What the tour needs from the map. */
 export interface TourHost {
@@ -148,8 +183,9 @@ class CaptionNarrator implements Narrator {
 export class Tour {
   index = -1;
   playing = false;
+  private tourId: TourId;
   private lang: TourLang = LANGS[0];
-  private stops: TourStop[] = STOPS;
+  private stops: TourStop[] = [];
   private narrator: Narrator | null = null;
   private recorded: RecordedNarrator | null = null;
   private captions = new CaptionNarrator();
@@ -171,7 +207,8 @@ export class Tour {
     /** The header's Play button label and the line under it. */
     startLabel?: HTMLElement | null;
     startSub?: HTMLElement | null;
-  }, lang = 'en') {
+  }, tourId: TourId = 'nz', lang = 'en') {
+    this.tourId = tourId;
     ui.dots.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-i]');
       if (b) this.go(Number(b.dataset.i));
@@ -187,39 +224,62 @@ export class Tour {
     return this.index >= 0;
   }
 
+  /** Which map's tour is loaded. */
+  get theme(): TourId {
+    return this.tourId;
+  }
+
+  /**
+   * Load the other map's tour. A tour already running ends: it belongs to
+   * the map the visitor has just left.
+   */
+  setTour(id: TourId) {
+    if (id === this.tourId) return;
+    if (this.active) this.end();
+    this.tourId = id;
+    this.load();
+  }
+
   /**
    * Switch the narration language. Mid-tour, the current stop starts again
    * in the new language from where the camera already is.
    */
   setLang(code: string) {
     this.lang = langFor(code);
-    this.stops = stopsFor(this.lang);
+    const resume = this.active && this.playing;
+    if (this.active) {
+      this.narrator?.stop();
+      this.narrator = null;
+      this.narrating = false;
+      this.pending = null;
+    }
+    this.load();
+    if (resume) this.go(this.index);
+  }
+
+  /** Words, recordings and labels for the current tour and language. */
+  private load() {
+    const tour = TOURS[this.tourId];
     const lang = this.lang;
+    this.stops = stopsFor(tour, lang);
     this.recorded = null;
-    void fetch(`${lang.audio}manifest.json`)
+    const audio = audioFor(tour, lang);
+    void fetch(`${audio}manifest.json`)
       .then((r) => (r.ok ? r.json() : null))
       .then((m: {stops?: Record<string, {file: string}>} | null) => {
-        if (!m?.stops || this.lang !== lang) return;
+        if (!m?.stops || this.lang !== lang || TOURS[this.tourId] !== tour) return;
         const files: Record<string, string> = {};
         for (const [id, s] of Object.entries(m.stops)) files[id] = s.file;
-        this.recorded = new RecordedNarrator(lang.audio, files);
+        this.recorded = new RecordedNarrator(audio, files);
         this.recorded.mute(this.muted);
       })
       .catch(() => {});
     for (const el of [this.ui.title, this.ui.text, this.ui.startLabel, this.ui.startSub]) if (el) el.lang = lang.code;
     if (this.ui.startLabel) this.ui.startLabel.textContent = lang.strings.start;
-    if (this.ui.startSub) this.ui.startSub.textContent = lang.strings.startSub;
+    if (this.ui.startSub) this.ui.startSub.textContent = lang.strings.startSub(this.stops.length, minutesFor(tour, lang));
     this.ui.dots.innerHTML = this.stops
       .map((s, i) => `<button type="button" class="lv-tour__dot" data-i="${i}" aria-label="${s.title.replace(/"/g, '&quot;')}"></button>`)
       .join('');
-    if (this.active) {
-      const resume = this.playing;
-      this.narrator?.stop();
-      this.narrator = null;
-      this.narrating = false;
-      if (resume) this.go(this.index);
-      else this.pending = null;
-    }
     this.render();
   }
 
@@ -322,7 +382,7 @@ export class Tour {
     // Sentences are separated by a space, except in scripts that use none.
     const gap = stop && CJK.test(stop.text) ? '' : ' ';
     text.innerHTML = stop ? sentences(stop.text).map((s) => `<span>${s.replace(/</g, '&lt;')}${gap}</span>`).join('') : '';
-    count.textContent = stop ? `${this.index + 1} / ${stops.length}` : strings.summary(stops.length);
+    count.textContent = stop ? `${this.index + 1} / ${stops.length}` : strings.summary(stops.length, minutesFor(TOURS[this.tourId], this.lang));
     dots.querySelectorAll('button').forEach((d, k) => d.classList.toggle('is-on', k === this.index));
   }
 }

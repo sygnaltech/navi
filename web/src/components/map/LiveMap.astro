@@ -10,6 +10,7 @@ import type {AreaLink} from '../../lib/cms';
 import {payloadJson} from '../../lib/map/places';
 import {SOUNDS} from '../../data/map-sounds';
 import {LANGS} from './live/tour-langs';
+import {TOURS} from './live/tour';
 
 interface Props {
   areas: AreaLink[];
@@ -41,7 +42,7 @@ const recordings = Object.values(SOUNDS).filter((r) => r.author && r.licence && 
         <button type="button" class="lv-start" data-tour-start>
           <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4.5 2.5v11l9-5.5z" fill="currentColor" /></svg>
           <span data-tour-start-label>{LANGS[0].strings.start}</span>
-          <span class="lv-start__sub" data-tour-start-sub>{LANGS[0].strings.startSub}</span>
+          <span class="lv-start__sub" data-tour-start-sub>{LANGS[0].strings.startSub(TOURS.nz.stops.length, TOURS.nz.minutes.en)}</span>
         </button>
         <div class="lv-lang" data-tour-lang>
           <button type="button" class="lv-lang__btn" data-lang-btn aria-haspopup="listbox" aria-expanded="false" aria-controls="lv-lang-menu" aria-label="Tour language">
